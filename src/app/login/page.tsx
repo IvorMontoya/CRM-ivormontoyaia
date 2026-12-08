@@ -62,7 +62,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-full flex-1 items-center justify-center bg-muted/30 px-4 py-12">
+    <div
+      className="flex min-h-full flex-1 items-center justify-center px-4 py-12 text-white"
+      style={{
+        backgroundColor: "#0b0614",
+        backgroundImage: "url('/fondo-landing.webp')",
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundAttachment: "fixed",
+      }}
+    >
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
           <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
@@ -71,10 +80,10 @@ export default function LoginPage() {
           </Link>
         </div>
 
-        <Card>
+        <Card className="border-white/10 bg-black/50 text-white backdrop-blur-md">
           <CardHeader>
             <CardTitle>Iniciar sesión</CardTitle>
-            <CardDescription>
+            <CardDescription className="text-white/70">
               Accede con el usuario que te ha creado el administrador.
             </CardDescription>
           </CardHeader>
@@ -90,23 +99,25 @@ export default function LoginPage() {
                 </div>
               )}
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email" className="text-white">Email</Label>
                 <Input
                   id="email"
                   type="email"
                   autoComplete="email"
                   required
+                  className="border-white/20 bg-white/5 text-white placeholder:text-white/40"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="password">Contraseña</Label>
+                <Label htmlFor="password" className="text-white">Contraseña</Label>
                 <Input
                   id="password"
                   type="password"
                   autoComplete="current-password"
                   required
+                  className="border-white/20 bg-white/5 text-white placeholder:text-white/40"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -117,11 +128,15 @@ export default function LoginPage() {
                 </p>
               )}
             </CardContent>
-            <CardFooter className="flex flex-col gap-3">
-              <Button type="submit" className="w-full" disabled={enviando || !firebaseConfigurado}>
+            <CardFooter className="flex flex-col gap-3 border-white/10 bg-transparent">
+              <Button
+                type="submit"
+                className="w-full bg-white text-black hover:bg-white/90"
+                disabled={enviando || !firebaseConfigurado}
+              >
                 {enviando ? "Entrando..." : "Entrar"}
               </Button>
-              <Link href="/" className="text-sm text-muted-foreground hover:underline">
+              <Link href="/" className="text-sm text-white/60 hover:text-white hover:underline">
                 Volver a la portada
               </Link>
             </CardFooter>

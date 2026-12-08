@@ -110,7 +110,7 @@ export default function LandingPage() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {funcionalidades.map((f) => (
-              <Card key={f.titulo} className="h-full border-white/10 bg-black/50 text-white backdrop-blur-md">
+              <Card key={f.titulo} className="h-full bg-black/50 text-white ring-1 ring-white/35 backdrop-blur-md">
                 <CardHeader>
                   <div className="mb-3 flex items-center justify-between">
                     <span className="flex size-10 items-center justify-center rounded-lg bg-white/10">
