@@ -35,7 +35,7 @@ export interface AccionesCrm {
   cambiarEtapaLead: (leadId: string, etapa: EtapaLead) => Promise<void>;
   eliminarLead: (leadId: string) => Promise<void>;
   convertirLeadEnCliente: (lead: Lead) => Promise<void>;
-  agregarMiembro: (email: string, rol: RolMiembro) => Promise<void>;
+  agregarMiembro: (email: string, rol: RolMiembro, nombre: string) => Promise<void>;
   quitarMiembro: (email: string) => Promise<void>;
 }
 
@@ -104,7 +104,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     cambiarEtapaLead: (leadId, etapa) => repo.cambiarEtapaLead(leadId, etapa),
     eliminarLead: (leadId) => repo.eliminarLead(leadId),
     convertirLeadEnCliente: (lead) => repo.convertirLeadEnCliente(lead),
-    agregarMiembro: (email, rol) => repo.agregarMiembro(email, rol),
+    agregarMiembro: (email, rol, nombre) => repo.agregarMiembro(email, rol, nombre),
     quitarMiembro: (email) => repo.quitarMiembro(email),
   };
 

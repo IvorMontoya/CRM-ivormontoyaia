@@ -29,7 +29,10 @@ const rutaSinBarra = (ruta: string) => (ruta.length > 1 ? ruta.replace(/\/$/, ""
 export function AppSidebar() {
   const pathname = usePathname();
   const { usuario, cerrarSesion } = useAuth();
-  const { miRol } = useCrm();
+  const { miRol, datos } = useCrm();
+  // Nombre del perfil de Firebase; si la persona aún no lo ha puesto, el que indicó el admin en Equipo.
+  const miMiembro = datos.miembros.find((m) => m.email === usuario?.email?.toLowerCase());
+  const nombreMostrado = usuario?.displayName || miMiembro?.nombre || null;
 
   return (
     <Sidebar collapsible="icon">
@@ -71,11 +74,11 @@ export function AppSidebar() {
           <Avatar className="size-9 rounded-lg">
             {usuario?.photoURL && <AvatarImage src={usuario.photoURL} alt="" />}
             <AvatarFallback className="rounded-lg bg-primary text-xs font-medium text-primary-foreground">
-              {iniciales(usuario?.displayName, usuario?.email)}
+              {iniciales(nombreMostrado, usuario?.email)}
             </AvatarFallback>
           </Avatar>
           <Link href="/panel/perfil" className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-            <p className="truncate text-sm font-medium">{usuario?.displayName || "Mi perfil"}</p>
+            <p className="truncate text-sm font-medium">{nombreMostrado || "Mi perfil"}</p>
             <p className="truncate text-xs text-muted-foreground">{usuario?.email}</p>
           </Link>
           <Button

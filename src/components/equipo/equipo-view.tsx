@@ -20,6 +20,7 @@ export function EquipoView() {
   const emailUsuario = usuario?.email?.toLowerCase() ?? "";
 
   const [email, setEmail] = useState("");
+  const [nombre, setNombre] = useState("");
   const [rol, setRol] = useState<RolMiembro>("miembro");
   const [enviando, setEnviando] = useState(false);
 
@@ -36,9 +37,10 @@ export function EquipoView() {
     }
     setEnviando(true);
     try {
-      await acciones.agregarMiembro(destino, rol);
+      await acciones.agregarMiembro(destino, rol, nombre.trim());
       toast.success(`${destino} añadido como ${ETIQUETAS_ROL[rol].toLowerCase()}`);
       setEmail("");
+      setNombre("");
       setRol("miembro");
     } catch {
       toast.error("No se pudo añadir. Revisa tu conexión y que seas admin.");
@@ -76,7 +78,10 @@ export function EquipoView() {
           {datos.miembros.map((m) => (
             <div key={m.email} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-sm">{m.email}</span>
+                <span className="truncate text-sm">
+                  {m.nombre ? <span className="font-medium">{m.nombre}</span> : null}
+                  {m.nombre ? <span className="text-muted-foreground"> · {m.email}</span> : m.email}
+                </span>
                 <Badge variant={m.rol === "admin" ? "default" : "secondary"}>{ETIQUETAS_ROL[m.rol]}</Badge>
                 {m.email === emailUsuario && <span className="text-xs text-muted-foreground">(tú)</span>}
               </div>
@@ -100,7 +105,11 @@ export function EquipoView() {
           <CardTitle className="text-base">Añadir miembro</CardTitle>
         </CardHeader>
         <form onSubmit={anadir}>
-          <CardContent className="grid gap-3 sm:grid-cols-[1fr_auto]">
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="equipo-nombre">Nombre</Label>
+              <Input id="equipo-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={120} />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="equipo-email">Email</Label>
               <Input id="equipo-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

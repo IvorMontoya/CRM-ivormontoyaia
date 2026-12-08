@@ -101,10 +101,11 @@ service cloud.firestore {
     }
 
     function miembroValido(datos) {
-      return datos.keys().hasOnly(['rol', 'creadoEn'])
+      return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
         && datos.keys().hasAll(['rol', 'creadoEn'])
         && datos.rol in ['admin', 'miembro']
-        && fecha(datos.creadoEn);
+        && fecha(datos.creadoEn)
+        && (!('nombre' in datos) || texto(datos.nombre, 120));
     }
 
     // Datos compartidos de la agencia

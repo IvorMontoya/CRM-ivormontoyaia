@@ -44,16 +44,27 @@ const funcionalidades = [
   },
 ];
 
+// Fondo fijo: la imagen se queda quieta mientras el contenido se desplaza por encima.
+const estiloFondo = {
+  backgroundColor: "#0b0614",
+  backgroundImage: "url('/fondo-landing.webp')",
+  backgroundSize: "cover",
+  backgroundPosition: "center",
+  backgroundAttachment: "fixed",
+};
+
+const botonContorno = "border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white";
+
 export default function LandingPage() {
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
+    <div className="flex min-h-full flex-1 flex-col text-white" style={estiloFondo}>
+      <header className="sticky top-0 z-10 border-b border-white/10 bg-black/40 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
           <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
             <Logo />
             CRM-ivormontoyaia
           </Link>
-          <Button variant="outline" nativeButton={false} render={<Link href="/login" />}>
+          <Button variant="outline" className={botonContorno} nativeButton={false} render={<Link href="/login" />}>
             Entrar
           </Button>
         </div>
@@ -61,24 +72,31 @@ export default function LandingPage() {
 
       <main className="flex-1">
         <section className="relative overflow-hidden">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,color-mix(in_oklab,var(--primary)_18%,transparent),transparent)]"
-          />
           <div className="mx-auto flex max-w-4xl flex-col items-center gap-6 px-4 py-24 text-center sm:py-32">
             <Badge variant="secondary">Para agencias de inteligencia artificial</Badge>
             <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
               Gestiona tus clientes y proyectos de IA en un solo lugar
             </h1>
-            <p className="max-w-2xl text-lg text-muted-foreground">
+            <p className="max-w-2xl text-lg text-white/80">
               Clientes, proyectos y comentarios organizados en un CRM pensado para agencias de IA.
               Crece por módulos: facturación y costes de IA llegarán después.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" nativeButton={false} render={<Link href="/login" />}>
+              <Button
+                size="lg"
+                className="bg-white text-black hover:bg-white/90"
+                nativeButton={false}
+                render={<Link href="/login" />}
+              >
                 Acceder al CRM
               </Button>
-              <Button size="lg" variant="outline" nativeButton={false} render={<a href="#funcionalidades" />}>
+              <Button
+                size="lg"
+                variant="outline"
+                className={botonContorno}
+                nativeButton={false}
+                render={<a href="#funcionalidades" />}
+              >
                 Ver funcionalidades
               </Button>
             </div>
@@ -88,22 +106,22 @@ export default function LandingPage() {
         <section id="funcionalidades" className="mx-auto max-w-6xl px-4 pb-24">
           <div className="mb-10 text-center">
             <h2 className="text-2xl font-semibold tracking-tight">Funcionalidades</h2>
-            <p className="mt-2 text-muted-foreground">Lo que ya está disponible y lo que viene.</p>
+            <p className="mt-2 text-white/70">Lo que ya está disponible y lo que viene.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {funcionalidades.map((f) => (
-              <Card key={f.titulo} className="h-full">
+              <Card key={f.titulo} className="h-full border-white/10 bg-black/50 text-white backdrop-blur-md">
                 <CardHeader>
                   <div className="mb-3 flex items-center justify-between">
-                    <span className="flex size-10 items-center justify-center rounded-lg bg-muted">
+                    <span className="flex size-10 items-center justify-center rounded-lg bg-white/10">
                       <f.icono className="size-5" />
                     </span>
-                    <Badge variant={f.disponible ? "default" : "outline"}>
+                    <Badge variant={f.disponible ? "default" : "outline"} className={f.disponible ? "" : "border-white/30 text-white"}>
                       {f.disponible ? "Disponible" : "Próximamente"}
                     </Badge>
                   </div>
                   <CardTitle className="text-lg">{f.titulo}</CardTitle>
-                  <CardDescription>{f.descripcion}</CardDescription>
+                  <CardDescription className="text-white/70">{f.descripcion}</CardDescription>
                 </CardHeader>
               </Card>
             ))}
@@ -111,8 +129,8 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-sm text-muted-foreground sm:flex-row">
+      <footer className="border-t border-white/10 bg-black/40 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-sm text-white/60 sm:flex-row">
           <span>CRM-ivormontoyaia</span>
           <span>Software libre bajo licencia AGPL-3.0</span>
         </div>

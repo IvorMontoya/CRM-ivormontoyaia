@@ -75,6 +75,8 @@ export interface Miembro {
   email: string;
   rol: RolMiembro;
   creadoEn: string;
+  /** Nombre que pone el admin al añadir al miembro; se muestra hasta que la persona cambie el suyo. */
+  nombre?: string;
 }
 
 export interface DatosCrm {

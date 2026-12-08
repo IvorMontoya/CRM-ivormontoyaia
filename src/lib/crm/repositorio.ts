@@ -308,9 +308,14 @@ function limpiarLead(campos: CamposLead, creadoEn: string | undefined) {
 // Equipo (solo admins: lo impiden las reglas si no lo son)
 // ---------------------------------------------------------------------------
 
-export async function agregarMiembro(email: string, rol: RolMiembro): Promise<void> {
+export async function agregarMiembro(email: string, rol: RolMiembro, nombre: string): Promise<void> {
   const id = email.trim().toLowerCase();
-  await setDoc(doc(raiz(), "miembros", id), { rol, creadoEn: ahora() });
+  const nombreLimpio = recortar(nombre, LIMITES.nombre);
+  await setDoc(doc(raiz(), "miembros", id), {
+    rol,
+    creadoEn: ahora(),
+    ...(nombreLimpio ? { nombre: nombreLimpio } : {}),
+  });
 }
 
 export async function quitarMiembro(email: string): Promise<void> {
