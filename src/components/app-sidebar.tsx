@@ -15,6 +15,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,8 @@ export function AppSidebar() {
   const pathname = usePathname();
   const { usuario, cerrarSesion } = useAuth();
   const { miRol, datos } = useCrm();
+  // En móvil el menú es una capa: al elegir una pestaña se cierra para ver la página.
+  const { setOpenMobile } = useSidebar();
   // Nombre del perfil de Firebase; si la persona aún no lo ha puesto, el que indicó el admin en Equipo.
   const miMiembro = datos.miembros.find((m) => m.email === usuario?.email?.toLowerCase());
   const nombreMostrado = usuario?.displayName || miMiembro?.nombre || null;
@@ -54,6 +57,7 @@ export function AppSidebar() {
                   <SidebarMenuItem key={pestana.url}>
                     <SidebarMenuButton
                       isActive={rutaSinBarra(pathname) === pestana.url}
+                      onClick={() => setOpenMobile(false)}
                       tooltip={pestana.titulo}
                       render={<Link href={pestana.url} />}
                       className="border border-sidebar-border transition-colors hover:border-foreground/50 hover:bg-foreground/10 data-active:border-foreground/50 data-active:bg-foreground/10"
