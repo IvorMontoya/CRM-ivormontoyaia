@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { FirebaseError } from "firebase/app";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
+import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { useAuth } from "@/components/auth-provider";
@@ -38,6 +39,35 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [recuperando, setRecuperando] = useState(false);
+
+  async function recuperarContrasena() {
+    setError(null);
+    if (!auth) {
+      setError("Firebase no está configurado. Revisa el archivo .env.local.");
+      return;
+    }
+    const destino = email.trim();
+    if (!destino) {
+      setError("Escribe tu email para enviarte el enlace de cambio de contraseña.");
+      return;
+    }
+    setRecuperando(true);
+    const aviso = "Si el email está registrado, te hemos enviado un enlace para cambiar la contraseña.";
+    try {
+      await sendPasswordResetEmail(auth, destino);
+      toast.success(aviso);
+    } catch (err) {
+      // Por seguridad no revelamos si el email existe: mismo aviso en ambos casos.
+      if (err instanceof FirebaseError && err.code === "auth/user-not-found") {
+        toast.success(aviso);
+      } else {
+        setError(mensajeError(err));
+      }
+    } finally {
+      setRecuperando(false);
+    }
+  }
 
   // Si ya hay sesión, no tiene sentido ver el login.
   useEffect(() => {
@@ -127,6 +157,14 @@ export default function LoginPage() {
                   {error}
                 </p>
               )}
+              <button
+                type="button"
+                onClick={() => void recuperarContrasena()}
+                disabled={recuperando || !firebaseConfigurado}
+                className="self-start text-sm text-white/70 underline-offset-4 hover:text-white hover:underline disabled:opacity-50"
+              >
+                {recuperando ? "Enviando enlace..." : "¿Olvidaste tu contraseña?"}
+              </button>
             </CardContent>
             <CardFooter className="flex flex-col gap-3 border-white/10 bg-transparent">
               <Button
