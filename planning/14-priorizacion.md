@@ -1,6 +1,8 @@
 # 14 · Priorización y fases propuestas
 
 > Propuesta para revisión. No se implementa nada hasta aprobación expresa.
+>
+> **Estado (diciembre 2026):** implementado y publicado: Clientes (con presupuesto y fechas en proyectos), Leads con etapas y conversión en cliente, Equipo con roles, Mi perfil, verificación de email y recuperación de contraseña. Pendiente de la fase 2: propuestas, onboarding y facturación. Ver [docs/ARQUITECTURA.md](../docs/ARQUITECTURA.md).
 
 ## Fase 1 · MVP (base operativa)
 
