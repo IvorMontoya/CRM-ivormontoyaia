@@ -59,12 +59,20 @@ function raiz() {
   return db;
 }
 
+// Ruta base de los datos compartidos. Todo el acceso a Firestore pasa por aquí.
+// Si los datos se separan por espacio (ver docs/ARQUITECTURA.md), solo cambia esta constante.
+const RUTA_BASE = "agencia/principal";
+
+function rutaCrm(...partes: string[]): string {
+  return [RUTA_BASE, ...partes].join("/");
+}
+
 function coleccion(nombre: Coleccion): CollectionReference {
-  return collection(raiz(), "agencia", "principal", nombre);
+  return collection(raiz(), rutaCrm(nombre));
 }
 
 function referencia(nombre: Coleccion, id: string): DocumentReference {
-  return doc(raiz(), "agencia", "principal", nombre, id);
+  return doc(raiz(), rutaCrm(nombre, id));
 }
 
 const recortar = (valor: unknown, maximo: number) =>
@@ -272,7 +280,7 @@ export async function eliminarComentario(comentarioId: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 function subcoleccion(clienteId: string, nombre: "enlaces" | "entregables" | "notas"): CollectionReference {
-  return collection(raiz(), "agencia", "principal", "clientes", clienteId, nombre);
+  return collection(raiz(), rutaCrm("clientes", clienteId, nombre));
 }
 
 function referenciaSub(
@@ -280,7 +288,7 @@ function referenciaSub(
   nombre: "enlaces" | "entregables" | "notas",
   id: string,
 ): DocumentReference {
-  return doc(raiz(), "agencia", "principal", "clientes", clienteId, nombre, id);
+  return doc(raiz(), rutaCrm("clientes", clienteId, nombre, id));
 }
 
 /** Escucha enlaces, entregables y notas de un cliente. Se llama solo al abrir su ficha. */
@@ -388,14 +396,14 @@ export async function eliminarNota(clienteId: string, notaId: string): Promise<v
 export function suscribirEventos(alCambiar: (eventos: Evento[]) => void): Unsubscribe {
   if (!db) return () => {};
   return onSnapshot(
-    collection(raiz(), "agencia", "principal", "eventos"),
+    collection(raiz(), rutaCrm("eventos")),
     (snap) => alCambiar(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Evento, "id">) }))),
     (error) => console.error(error),
   );
 }
 
 export async function crearEvento(campos: CamposEvento, autor: string): Promise<void> {
-  await addDoc(collection(raiz(), "agencia", "principal", "eventos"), {
+  await addDoc(collection(raiz(), rutaCrm("eventos")), {
     titulo: recortar(campos.titulo, 120),
     fecha: campos.fecha,
     tipo: campos.tipo,
@@ -413,7 +421,7 @@ export async function crearEvento(campos: CamposEvento, autor: string): Promise<
 }
 
 export async function eliminarEvento(eventoId: string): Promise<void> {
-  await deleteDoc(doc(raiz(), "agencia", "principal", "eventos", eventoId));
+  await deleteDoc(doc(raiz(), rutaCrm("eventos", eventoId)));
 }
 
 export async function crearLead(campos: CamposLead): Promise<void> {
