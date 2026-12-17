@@ -12,6 +12,45 @@ export interface Cliente {
   empresa: string;
   email: string;
   creadoEn: string;
+  /** Resumen libre del cliente y de los acuerdos generales. */
+  resumen?: string;
+}
+
+/** Enlace o acceso a una herramienta del cliente. Nunca contiene contraseñas. */
+export interface Enlace {
+  id: string;
+  nombre: string;
+  url: string;
+  creadoEn: string;
+}
+
+export interface Entregable {
+  id: string;
+  texto: string;
+  hecho: boolean;
+  /** Proyecto al que pertenece, si se indica. */
+  proyectoId?: string;
+  creadoEn: string;
+}
+
+export type TipoNota = "nota" | "solicitud";
+
+export interface Nota {
+  id: string;
+  tipo: TipoNota;
+  texto: string;
+  /** Email de quien la escribió. */
+  autor: string;
+  /** Solo para solicitudes. */
+  hecha?: boolean;
+  proyectoId?: string;
+  creadoEn: string;
+}
+
+export interface Ficha {
+  enlaces: Enlace[];
+  entregables: Entregable[];
+  notas: Nota[];
 }
 
 export interface Proyecto {

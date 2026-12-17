@@ -32,6 +32,7 @@ import {
   type CamposProyecto,
   type EstadoProyecto,
 } from "@/lib/crm/tipos";
+import { FichaCliente } from "@/components/clientes/ficha-cliente";
 import { cn } from "@/lib/utils";
 
 const fecha = (iso: string) =>
@@ -218,6 +219,8 @@ export function ClientesView() {
                   })}
                 </CardContent>
               </Card>
+
+              <FichaCliente key={cliente.id} cliente={cliente} proyectos={proyectosDelCliente} />
 
               {proyecto && (
                 <Card>

@@ -1,16 +1,20 @@
 rules_version = '2';
 
 // Modelo (ver docs/ARQUITECTURA.md):
-//   agencia/principal/clientes/{id}     { nombre, empresa, email, creadoEn }
+//   agencia/principal/clientes/{id}     { nombre, empresa, email, creadoEn, resumen? }
+//   agencia/principal/clientes/{id}/enlaces/{id}      { nombre, url, creadoEn }
+//   agencia/principal/clientes/{id}/entregables/{id}  { texto, hecho, proyectoId?, creadoEn }
+//   agencia/principal/clientes/{id}/notas/{id}        { tipo, texto, autor, hecha?, proyectoId?, creadoEn }
 //   agencia/principal/proyectos/{id}    { clienteId, nombre, descripcion, estado, creadoEn, presupuesto?, fechaInicio?, fechaFin? }
 //   agencia/principal/comentarios/{id}  { proyectoId, texto, autor, creadoEn }
 //   agencia/principal/leads/{id}        { nombreContacto, empresa, email, telefono, origen, valorEstimado, responsable, etapa, notas, clienteId?, creadoEn, actualizadoEn }
-//   miembros/{email}                    { rol: 'admin' | 'miembro', creadoEn }
+//   miembros/{email}                    { rol: 'admin' | 'miembro', creadoEn, nombre? }
 //   usuarios/{uid}/...                  datos de la versión anterior: solo lectura para su propietario
 //
 // Reglas de acceso:
 //   - Hace falta email verificado y estar en `miembros/{email}`.
 //   - Solo los admins gestionan `miembros`.
+//   - Las notas solo las puede borrar su autor o un admin.
 //   - Por defecto se deniega todo lo que no esté listado aquí.
 
 service cloud.firestore {
@@ -46,13 +50,18 @@ service cloud.firestore {
       return valor is string && valor.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
+    function urlValida(valor) {
+      return texto(valor, 500) && valor.matches('^https?://.+');
+    }
+
     function clienteValido(datos) {
-      return datos.keys().hasOnly(['nombre', 'empresa', 'email', 'creadoEn'])
+      return datos.keys().hasOnly(['nombre', 'empresa', 'email', 'creadoEn', 'resumen'])
         && datos.keys().hasAll(['nombre', 'empresa', 'email', 'creadoEn'])
         && texto(datos.nombre, 120) && datos.nombre.size() > 0
         && texto(datos.empresa, 120)
         && texto(datos.email, 254)
-        && fecha(datos.creadoEn);
+        && fecha(datos.creadoEn)
+        && (!('resumen' in datos) || texto(datos.resumen, 3000));
     }
 
     function proyectoValido(datos) {
@@ -100,6 +109,34 @@ service cloud.firestore {
         && (!('actualizadoEn' in datos) || fecha(datos.actualizadoEn));
     }
 
+    function enlaceValido(datos) {
+      return datos.keys().hasOnly(['nombre', 'url', 'creadoEn'])
+        && datos.keys().hasAll(['nombre', 'url', 'creadoEn'])
+        && texto(datos.nombre, 80) && datos.nombre.size() > 0
+        && urlValida(datos.url)
+        && fecha(datos.creadoEn);
+    }
+
+    function entregableValido(datos) {
+      return datos.keys().hasOnly(['texto', 'hecho', 'proyectoId', 'creadoEn'])
+        && datos.keys().hasAll(['texto', 'hecho', 'creadoEn'])
+        && texto(datos.texto, 200) && datos.texto.size() > 0
+        && datos.hecho is bool
+        && (!('proyectoId' in datos) || texto(datos.proyectoId, 128))
+        && fecha(datos.creadoEn);
+    }
+
+    function notaValida(datos) {
+      return datos.keys().hasOnly(['tipo', 'texto', 'autor', 'hecha', 'proyectoId', 'creadoEn'])
+        && datos.keys().hasAll(['tipo', 'texto', 'autor', 'creadoEn'])
+        && datos.tipo in ['nota', 'solicitud']
+        && texto(datos.texto, 5000) && datos.texto.size() > 0
+        && texto(datos.autor, 254)
+        && (!('hecha' in datos) || datos.hecha is bool)
+        && (!('proyectoId' in datos) || texto(datos.proyectoId, 128))
+        && fecha(datos.creadoEn);
+    }
+
     function miembroValido(datos) {
       return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
         && datos.keys().hasAll(['rol', 'creadoEn'])
@@ -109,9 +146,30 @@ service cloud.firestore {
     }
 
     // Datos compartidos de la agencia
-    match /agencia/principal/clientes/{id} {
+    match /agencia/principal/clientes/{clienteId} {
       allow read, delete: if miembro();
       allow create, update: if miembro() && clienteValido(request.resource.data);
+    }
+
+    // Ficha de entrega de cada cliente
+    match /agencia/principal/clientes/{clienteId}/enlaces/{id} {
+      allow read, delete: if miembro();
+      allow create, update: if miembro() && enlaceValido(request.resource.data);
+    }
+
+    match /agencia/principal/clientes/{clienteId}/entregables/{id} {
+      allow read, delete: if miembro();
+      allow create, update: if miembro() && entregableValido(request.resource.data);
+    }
+
+    match /agencia/principal/clientes/{clienteId}/notas/{id} {
+      allow read: if miembro();
+      // Crear: el autor debe ser quien escribe. Actualizar (p. ej. marcar hecha): el autor no cambia.
+      allow create: if miembro() && notaValida(request.resource.data)
+        && request.resource.data.autor == request.auth.token.email;
+      allow update: if miembro() && notaValida(request.resource.data)
+        && request.resource.data.autor == resource.data.autor;
+      allow delete: if miembro() && (resource.data.autor == request.auth.token.email || admin());
     }
 
     match /agencia/principal/proyectos/{id} {

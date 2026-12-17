@@ -33,6 +33,16 @@ agencia/principal/leads/{id}        { nombreContacto, empresa, email, telefono, 
 
 - `etapa` de los leads: `nuevo`, `contactado`, `calificado`, `propuesta`, `negociacion`, `ganado`, `perdido`.
 - `estado` de los proyectos: `activo`, `pausado`, `cerrado`.
+- Ficha de entrega de cada cliente (subcolecciones del cliente, cargadas solo al abrir su ficha):
+
+```
+agencia/principal/clientes/{id}/enlaces/{id}      { nombre, url, creadoEn }        url: solo http(s)
+agencia/principal/clientes/{id}/entregables/{id}  { texto, hecho, proyectoId?, creadoEn }
+agencia/principal/clientes/{id}/notas/{id}        { tipo: 'nota'|'solicitud', texto, autor, hecha?, proyectoId?, creadoEn }
+```
+
+- El `resumen` del cliente es un campo opcional del documento del cliente.
+- Las **contraseñas no se guardan** en la ficha. Están pendientes de decidir cómo se almacenan (ver pendientes).
 - El `autor` de un comentario debe coincidir con el email del usuario autenticado. Las reglas lo comprueban.
 
 ### Miembros y roles
@@ -67,7 +77,7 @@ miembros/{email}   { rol: 'admin' | 'miembro', creadoEn, nombre? }
 | Verificación | (pantalla del panel) | Bloquea el panel hasta verificar el email |
 | Inicio | `/panel/` | Resumen de clientes, proyectos activos y comentarios |
 | Leads | `/panel/leads/` | Tablero por etapas de negociación y conversión en cliente |
-| Clientes | `/panel/clientes/` | Clientes → proyectos (presupuesto y fechas) → comentarios |
+| Clientes | `/panel/clientes/` | Clientes → ficha de entrega (resumen, enlaces, entregables y notas/solicitudes) → proyectos (presupuesto y fechas) → comentarios |
 | Equipo | `/panel/equipo/` | Alta y baja de miembros (solo admin) |
 | Mi perfil | `/panel/perfil/` | Nombre, cambio de email y de contraseña |
 

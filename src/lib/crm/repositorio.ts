@@ -22,7 +22,12 @@ import type {
   Comentario,
   DatosCrm,
   DatosLocales,
+  Enlace,
+  Entregable,
   EstadoProyecto,
+  Ficha,
+  Nota,
+  TipoNota,
   EtapaLead,
   Lead,
   Miembro,
@@ -203,7 +208,14 @@ export async function eliminarCliente(datos: DatosCrm, clienteId: string): Promi
   const idsProyectos = new Set(proyectos.map((p) => p.id));
   const comentarios = datos.comentarios.filter((c) => idsProyectos.has(c.proyectoId));
 
+  // La ficha del cliente (enlaces, entregables y notas) también se borra con él.
+  const subcolecciones = await Promise.all(
+    (["enlaces", "entregables", "notas"] as const).map((nombre) => getDocs(subcoleccion(clienteId, nombre))),
+  );
+  const fichaRefs = subcolecciones.flatMap((snap) => snap.docs.map((d) => d.ref));
+
   await escribirPorLotes([
+    ...fichaRefs.map((ref) => (lote: WriteBatch) => lote.delete(ref)),
     ...comentarios.map((c) => (lote: WriteBatch) => lote.delete(referencia("comentarios", c.id))),
     ...proyectos.map((p) => (lote: WriteBatch) => lote.delete(referencia("proyectos", p.id))),
     (lote: WriteBatch) => lote.delete(referencia("clientes", clienteId)),
@@ -252,6 +264,120 @@ export async function eliminarComentario(comentarioId: string): Promise<void> {
 // ---------------------------------------------------------------------------
 // Leads
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Ficha de entrega de cada cliente: resumen, enlaces, entregables y notas
+// ---------------------------------------------------------------------------
+
+function subcoleccion(clienteId: string, nombre: "enlaces" | "entregables" | "notas"): CollectionReference {
+  return collection(raiz(), "agencia", "principal", "clientes", clienteId, nombre);
+}
+
+function referenciaSub(
+  clienteId: string,
+  nombre: "enlaces" | "entregables" | "notas",
+  id: string,
+): DocumentReference {
+  return doc(raiz(), "agencia", "principal", "clientes", clienteId, nombre, id);
+}
+
+/** Escucha enlaces, entregables y notas de un cliente. Se llama solo al abrir su ficha. */
+export function suscribirFicha(clienteId: string, alCambiar: (ficha: Ficha) => void): Unsubscribe {
+  if (!db) return () => {};
+
+  const estado: Ficha = { enlaces: [], entregables: [], notas: [] };
+  const alFallar = (error: Error) => console.error(error);
+
+  const u1 = onSnapshot(
+    subcoleccion(clienteId, "enlaces"),
+    (snap) => {
+      estado.enlaces = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enlace, "id">) })));
+      alCambiar({ ...estado });
+    },
+    alFallar,
+  );
+  const u2 = onSnapshot(
+    subcoleccion(clienteId, "entregables"),
+    (snap) => {
+      estado.entregables = porCreacion(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Entregable, "id">) })),
+      );
+      alCambiar({ ...estado });
+    },
+    alFallar,
+  );
+  const u3 = onSnapshot(
+    subcoleccion(clienteId, "notas"),
+    (snap) => {
+      estado.notas = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Nota, "id">) })));
+      alCambiar({ ...estado });
+    },
+    alFallar,
+  );
+
+  return () => {
+    u1();
+    u2();
+    u3();
+  };
+}
+
+export async function actualizarResumen(clienteId: string, resumen: string): Promise<void> {
+  await updateDoc(referencia("clientes", clienteId), { resumen: recortar(resumen, 3000) });
+}
+
+export async function crearEnlace(clienteId: string, nombre: string, url: string): Promise<void> {
+  await addDoc(subcoleccion(clienteId, "enlaces"), {
+    nombre: recortar(nombre, 80),
+    url: recortar(url, 500),
+    creadoEn: ahora(),
+  });
+}
+
+export async function eliminarEnlace(clienteId: string, enlaceId: string): Promise<void> {
+  await deleteDoc(referenciaSub(clienteId, "enlaces", enlaceId));
+}
+
+export async function crearEntregable(clienteId: string, texto: string, proyectoId?: string): Promise<void> {
+  await addDoc(subcoleccion(clienteId, "entregables"), {
+    texto: recortar(texto, 200),
+    hecho: false,
+    ...(proyectoId ? { proyectoId: recortar(proyectoId, LIMITES.clienteId) } : {}),
+    creadoEn: ahora(),
+  });
+}
+
+export async function cambiarEntregable(clienteId: string, entregableId: string, hecho: boolean): Promise<void> {
+  await updateDoc(referenciaSub(clienteId, "entregables", entregableId), { hecho });
+}
+
+export async function eliminarEntregable(clienteId: string, entregableId: string): Promise<void> {
+  await deleteDoc(referenciaSub(clienteId, "entregables", entregableId));
+}
+
+export async function crearNota(
+  clienteId: string,
+  campos: { tipo: TipoNota; texto: string; proyectoId?: string },
+  autor: string,
+): Promise<void> {
+  await addDoc(subcoleccion(clienteId, "notas"), {
+    tipo: campos.tipo,
+    texto: recortar(campos.texto, LIMITES.texto),
+    // Las reglas exigen que el autor sea el email del usuario autenticado.
+    autor: recortar(autor, LIMITES.email),
+    ...(campos.tipo === "solicitud" ? { hecha: false } : {}),
+    ...(campos.proyectoId ? { proyectoId: recortar(campos.proyectoId, LIMITES.clienteId) } : {}),
+    creadoEn: ahora(),
+  });
+}
+
+export async function cambiarNotaHecha(clienteId: string, notaId: string, hecha: boolean): Promise<void> {
+  await updateDoc(referenciaSub(clienteId, "notas", notaId), { hecha });
+}
+
+export async function eliminarNota(clienteId: string, notaId: string): Promise<void> {
+  await deleteDoc(referenciaSub(clienteId, "notas", notaId));
+}
 
 export async function crearLead(campos: CamposLead): Promise<void> {
   await addDoc(coleccion("leads"), limpiarLead(campos, ahora()));
