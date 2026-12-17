@@ -115,7 +115,7 @@ Los módulos aprobados pero no implementados están en `planning/`.
 - [ ] Firebase Storage para adjuntos (cuando se apruebe el módulo que lo necesite).
 - [x] Retirar los avisos de importación y de copia de datos antiguos de la interfaz (paso 8, 2026-12-17).
 - [x] Retirar la regla de lectura de `usuarios/{uid}` (paso 8, 2026-12-17).
-- [ ] Decidir si un dueño puede darse de baja cuando es el último dueño de su espacio. Hoy la regla lo permite.
+- [x] Un dueño puede darse de baja aunque sea el último dueño de su espacio. Decisión del responsable: el espacio se queda sin dueño y la plataforma da de alta uno a mano.
 - [ ] Ocultar los botones de escritura cuando el espacio está en solo lectura. Hoy aparecen y, al pulsarlos, Firestore muestra un aviso.
 - [ ] Enlace a `/plataforma/` en el menú, solo para la plataforma. Hoy solo se abre escribiendo la ruta.
 - [ ] Revisión legal del plazo de conservación de los espacios suspendidos (sección 9.7).
