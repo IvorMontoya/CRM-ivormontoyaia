@@ -119,8 +119,8 @@ Los módulos aprobados pero no implementados están en `planning/`.
 - [x] Ocultar los botones de escritura cuando el espacio no tiene el pago activo (Clientes, ficha de cliente, Leads y Calendario). Se usa `puedeEscribir` del contexto, con la misma regla que `firestore.rules`. Equipo no cambia: sus reglas no exigen pago activo.
 - [x] Enlace a `/plataforma/` en el menú, solo para quien está en `plataforma/{email}`. La página tiene un enlace de vuelta al panel.
 - [ ] Revisión legal del plazo de conservación de los espacios suspendidos (sección 9.7).
-- [ ] Revisar la entrega de emails de verificación y recuperación (algunos llegan a spam).
-- [ ] Decidir si el cambio de email de un miembro requiere que el admin lo vuelva a añadir en Equipo (hoy pierde el acceso hasta entonces).
+- [x] Entrega de emails de Firebase: el de recuperación de contraseña llegó a Recibidos en Gmail (prueba del 2026-12-17). El de verificación no se ha probado.
+- [ ] Cambio de email de un miembro: al cambiarlo en Mi perfil, la membresía y `espacioDeUsuario` quedan ligadas al email antiguo, así que la persona pierde el acceso hasta que el dueño la invite con el nuevo email. La pantalla no lo avisa. Decidir si se bloquea el cambio, se avisa antes, o se acepta.
 
 ## 8. Registro de cambios de arquitectura
 
