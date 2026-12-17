@@ -23,10 +23,10 @@ const seleccionClase =
   "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function CalendarioView() {
-  const { datos, miRol } = useCrm();
+  const { datos, miRol, espacioId } = useCrm();
   const { usuario } = useAuth();
   const emailUsuario = usuario?.email ?? "";
-  const esAdmin = miRol === "admin";
+  const esAdmin = miRol === "dueno";
 
   const [referencia] = useState(() => new Date());
   const [anio, setAnio] = useState(() => referencia.getFullYear());
@@ -35,7 +35,7 @@ export function CalendarioView() {
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
   const hoyClave = claveFecha(referencia.getFullYear(), referencia.getMonth(), referencia.getDate());
 
-  useEffect(() => repo.suscribirEventos(setEventos), []);
+  useEffect(() => (espacioId ? repo.suscribirEventos(espacioId, setEventos) : undefined), [espacioId]);
 
   const celdas = useMemo(() => celdasDelMes(anio, mes), [anio, mes]);
 
@@ -187,7 +187,7 @@ function DiaDetalle({
   esAdmin: boolean;
   onCerrar: () => void;
 }) {
-  const { datos } = useCrm();
+  const { datos, espacioId } = useCrm();
   const [fechaEvento, setFechaEvento] = useState(fecha);
   const [titulo, setTitulo] = useState("");
   const [hora, setHora] = useState("");
@@ -219,8 +219,10 @@ function DiaDetalle({
       ? datos.proyectos.find((p) => p.nombre.toLowerCase() === texto.toLowerCase())
       : undefined;
 
+    if (!espacioId) return;
     try {
       await repo.crearEvento(
+        espacioId,
         {
           titulo: limpio,
           fecha: fechaEvento,
@@ -250,9 +252,9 @@ function DiaDetalle({
   }
 
   async function quitar(id: string) {
-    if (!window.confirm("¿Eliminar este evento?")) return;
+    if (!espacioId || !window.confirm("¿Eliminar este evento?")) return;
     try {
-      await repo.eliminarEvento(id);
+      await repo.eliminarEvento(espacioId, id);
     } catch {
       avisarFallo();
     }

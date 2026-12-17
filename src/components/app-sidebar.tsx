@@ -51,7 +51,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Menú</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {PESTANAS.filter((p) => !p.soloAdmin || miRol === "admin").map((pestana) => {
+              {PESTANAS.filter((p) => !p.soloDueno || miRol === "dueno").map((pestana) => {
                 const Icono = pestana.icono;
                 return (
                   <SidebarMenuItem key={pestana.url}>

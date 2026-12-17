@@ -124,7 +124,10 @@ Los módulos aprobados pero no implementados están en `planning/`.
 
 ## 9. Espacios aislados por cliente (aprobado, pendiente de implementar)
 
-> **Estado:** aprobado por el responsable el 2026-12-17, con las decisiones de la sección 9.7. **Pendiente de implementación:** reglas y pruebas de aislamiento, código, migración de datos y despliegue, en ese orden.
+> **Estado:** aprobado por el responsable el 2026-12-17, con las decisiones de la sección 9.7.
+> - **Hecho en local:** reglas nuevas y 51 pruebas de aislamiento (`npm run test:reglas`); código de espacios, invitaciones, pantalla de plataforma (`/plataforma/`) y estados de pago.
+> - **Pendiente:** migración de los datos de `agencia/principal` a `espacios/principal` (paso 6) y despliegue conjunto de reglas y hosting (paso 7).
+> - **Aviso:** hasta el paso 7, la app en local usa la base de datos de producción con las reglas actuales. Ahí el panel mostrará "sin acceso": es lo esperado y no hay que tocar datos.
 
 ### 9.1 Objetivo
 

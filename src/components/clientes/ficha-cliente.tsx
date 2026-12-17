@@ -22,12 +22,12 @@ const seleccionClase =
 
 /** Ficha de entrega: todo lo necesario para entregar o responder a un cliente, en un solo sitio. */
 export function FichaCliente({ cliente, proyectos }: { cliente: Cliente; proyectos: Proyecto[] }) {
-  const { miRol } = useCrm();
+  const { miRol, espacioId } = useCrm();
   const { usuario } = useAuth();
   const emailUsuario = usuario?.email ?? "";
   const [ficha, setFicha] = useState<TipoFicha>({ enlaces: [], entregables: [], notas: [] });
 
-  useEffect(() => repo.suscribirFicha(cliente.id, setFicha), [cliente.id]);
+  useEffect(() => (espacioId ? repo.suscribirFicha(espacioId, cliente.id, setFicha) : undefined), [espacioId, cliente.id]);
 
   return (
     <Card>
@@ -44,7 +44,7 @@ export function FichaCliente({ cliente, proyectos }: { cliente: Cliente; proyect
           notas={ficha.notas}
           proyectos={proyectos}
           emailUsuario={emailUsuario}
-          esAdmin={miRol === "admin"}
+          esAdmin={miRol === "dueno"}
         />
       </CardContent>
     </Card>
@@ -52,13 +52,14 @@ export function FichaCliente({ cliente, proyectos }: { cliente: Cliente; proyect
 }
 
 function ResumenCliente({ clienteId, resumenInicial }: { clienteId: string; resumenInicial: string }) {
+  const { espacioId } = useCrm();
   const [resumen, setResumen] = useState(resumenInicial);
   const [guardando, setGuardando] = useState(false);
 
   async function guardar() {
     setGuardando(true);
     try {
-      await repo.actualizarResumen(clienteId, resumen);
+      if (espacioId) await repo.actualizarResumen(espacioId, clienteId, resumen);
       toast.success("Resumen guardado");
     } catch {
       avisarFallo();
@@ -87,6 +88,7 @@ function ResumenCliente({ clienteId, resumenInicial }: { clienteId: string; resu
 }
 
 function EnlacesCliente({ clienteId, enlaces }: { clienteId: string; enlaces: Enlace[] }) {
+  const { espacioId } = useCrm();
   const [nombre, setNombre] = useState("");
   const [url, setUrl] = useState("");
 
@@ -98,7 +100,7 @@ function EnlacesCliente({ clienteId, enlaces }: { clienteId: string; enlaces: En
       return;
     }
     try {
-      await repo.crearEnlace(clienteId, nombre.trim() || destino, destino);
+      if (espacioId) await repo.crearEnlace(espacioId, clienteId, nombre.trim() || destino, destino);
       setNombre("");
       setUrl("");
     } catch {
@@ -108,7 +110,7 @@ function EnlacesCliente({ clienteId, enlaces }: { clienteId: string; enlaces: En
 
   async function quitar(id: string) {
     try {
-      await repo.eliminarEnlace(clienteId, id);
+      if (espacioId) await repo.eliminarEnlace(espacioId, clienteId, id);
     } catch {
       avisarFallo();
     }
@@ -156,6 +158,7 @@ function EntregablesCliente({
   entregables: Entregable[];
   proyectos: Proyecto[];
 }) {
+  const { espacioId } = useCrm();
   const [texto, setTexto] = useState("");
   const [proyectoId, setProyectoId] = useState("");
   const hechos = entregables.filter((e) => e.hecho).length;
@@ -165,7 +168,7 @@ function EntregablesCliente({
     const limpio = texto.trim();
     if (!limpio) return;
     try {
-      await repo.crearEntregable(clienteId, limpio, proyectoId || undefined);
+      if (espacioId) await repo.crearEntregable(espacioId, clienteId, limpio, proyectoId || undefined);
       setTexto("");
     } catch {
       avisarFallo();
@@ -174,7 +177,7 @@ function EntregablesCliente({
 
   async function cambiar(id: string, hecho: boolean) {
     try {
-      await repo.cambiarEntregable(clienteId, id, hecho);
+      if (espacioId) await repo.cambiarEntregable(espacioId, clienteId, id, hecho);
     } catch {
       avisarFallo();
     }
@@ -182,7 +185,7 @@ function EntregablesCliente({
 
   async function quitar(id: string) {
     try {
-      await repo.eliminarEntregable(clienteId, id);
+      if (espacioId) await repo.eliminarEntregable(espacioId, clienteId, id);
     } catch {
       avisarFallo();
     }
@@ -247,6 +250,7 @@ function NotasCliente({
   emailUsuario: string;
   esAdmin: boolean;
 }) {
+  const { espacioId } = useCrm();
   const [tipo, setTipo] = useState<TipoNota>("nota");
   const [texto, setTexto] = useState("");
   const [proyectoId, setProyectoId] = useState("");
@@ -257,7 +261,7 @@ function NotasCliente({
     const limpio = texto.trim();
     if (!limpio) return;
     try {
-      await repo.crearNota(clienteId, { tipo, texto: limpio, proyectoId: proyectoId || undefined }, emailUsuario);
+      if (espacioId) await repo.crearNota(espacioId, clienteId, { tipo, texto: limpio, proyectoId: proyectoId || undefined }, emailUsuario);
       setTexto("");
     } catch {
       avisarFallo();
@@ -266,7 +270,7 @@ function NotasCliente({
 
   async function cambiarHecha(id: string, hecha: boolean) {
     try {
-      await repo.cambiarNotaHecha(clienteId, id, hecha);
+      if (espacioId) await repo.cambiarNotaHecha(espacioId, clienteId, id, hecha);
     } catch {
       avisarFallo();
     }
@@ -275,7 +279,7 @@ function NotasCliente({
   async function quitar(id: string) {
     if (!window.confirm("¿Eliminar esta nota?")) return;
     try {
-      await repo.eliminarNota(clienteId, id);
+      if (espacioId) await repo.eliminarNota(espacioId, clienteId, id);
     } catch {
       avisarFallo();
     }

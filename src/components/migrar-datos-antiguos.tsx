@@ -14,7 +14,7 @@ import { migrarDesdeUsuario } from "@/lib/crm/repositorio";
  */
 export function MigrarDatosAntiguos() {
   const { usuario } = useAuth();
-  const { miRol } = useCrm();
+  const { miRol, espacioId } = useCrm();
   const uid = usuario?.uid ?? "";
   const clave = `crm-migrado-agencia:${uid}`;
   const [oculto, setOculto] = useState(() => {
@@ -26,12 +26,13 @@ export function MigrarDatosAntiguos() {
   });
   const [copiando, setCopiando] = useState(false);
 
-  if (miRol !== "admin" || oculto) return null;
+  if (miRol !== "dueno" || !espacioId || oculto) return null;
 
   async function copiar() {
+    if (!espacioId) return;
     setCopiando(true);
     try {
-      const resumen = await migrarDesdeUsuario(uid);
+      const resumen = await migrarDesdeUsuario(espacioId, uid);
       try {
         window.localStorage.setItem(clave, new Date().toISOString());
       } catch {

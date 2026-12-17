@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-provider";
 import { CrmProvider, useCrm } from "@/components/crm-provider";
 import { ImportarDatosLocales } from "@/components/importar-datos-locales";
 import { MigrarDatosAntiguos } from "@/components/migrar-datos-antiguos";
+import { SinEspacio } from "@/components/sin-espacio";
 import { VerificarEmail } from "@/components/verificar-email";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -55,7 +56,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
 }
 
 function ContenidoPanel({ children }: { children: ReactNode }) {
-  const { cargando, sinAcceso, error } = useCrm();
+  const { cargando, sinEspacio, suspendido, sinAcceso, soloLectura, error } = useCrm();
 
   if (cargando) {
     return (
@@ -66,13 +67,34 @@ function ContenidoPanel({ children }: { children: ReactNode }) {
     );
   }
 
+  if (sinEspacio) return <SinEspacio />;
+
+  if (suspendido) {
+    return (
+      <Card className="mx-auto max-w-lg">
+        <CardHeader>
+          <CardTitle>Este espacio está suspendido</CardTitle>
+          <CardDescription>
+            Sus datos no están disponibles. Ponte en contacto con la plataforma para regularizarlo.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link href="/login" className="text-sm underline">
+            Volver al inicio de sesión
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
   if (sinAcceso) {
     return (
       <Card className="mx-auto max-w-lg">
         <CardHeader>
-          <CardTitle>No tienes acceso a esta agencia</CardTitle>
+          <CardTitle>No tienes acceso a este espacio de trabajo</CardTitle>
           <CardDescription>
-            Pide a un administrador que te añada con tu email. Si ya te añadieron, cierra sesión y vuelve a entrar.
+            Si tu espacio cambió, cierra sesión y vuelve a entrar. Si el problema sigue, pide a un dueño que te invite de
+            nuevo.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -90,6 +112,11 @@ function ContenidoPanel({ children }: { children: ReactNode }) {
 
   return (
     <>
+      {soloLectura && (
+        <p className="mb-4 rounded-md border bg-muted/40 px-4 py-2 text-sm text-muted-foreground">
+          El pago de este espacio está pendiente: puedes consultar los datos, pero no modificarlos.
+        </p>
+      )}
       <ImportarDatosLocales />
       <MigrarDatosAntiguos />
       {children}

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 const carpeta = path.dirname(fileURLToPath(import.meta.url));
 const reglas = readFileSync(path.join(carpeta, 'firestore.espacios.rules'), 'utf8');
@@ -348,6 +348,54 @@ describe('equipo e invitaciones', () => {
 
   it('un dueño no gestiona el equipo de otro espacio', async () => {
     await assertFails(deleteDoc(doc(como(DUENO_A), `espacios/B/miembros/${DUENO_B}`)));
+  });
+});
+
+describe('espacio de cada persona y listado de invitaciones', () => {
+  // Acepta la invitación: alta del miembro, espacio de la persona y borrado de la invitación, en un solo lote.
+  async function aceptarInvitacion(email, espacioId) {
+    const db = como(email);
+    const lote = writeBatch(db);
+    lote.set(doc(db, 'espacios', espacioId, 'miembros', email), { rol: 'miembro', creadoEn: AHORA });
+    lote.set(doc(db, 'espacioDeUsuario', email), { espacioId, creadoEn: AHORA });
+    lote.delete(doc(db, 'invitaciones', `${espacioId}__${email}`));
+    return lote.commit();
+  }
+
+  it('el invitado acepta la invitación en un solo lote', async () => {
+    await sembrarInvitacion('A', NUEVO, 'miembro');
+    await assertSucceeds(aceptarInvitacion(NUEVO, 'A'));
+    await assertSucceeds(getDoc(doc(como(NUEVO), 'espacioDeUsuario', NUEVO)));
+  });
+
+  it('no se puede registrar un espacio sin invitación', async () => {
+    await assertFails(setDoc(doc(como(EXTERNO), 'espacioDeUsuario', EXTERNO), { espacioId: 'A', creadoEn: AHORA }));
+  });
+
+  it('una persona ya asignada no cambia de espacio', async () => {
+    await sembrarInvitacion('A', NUEVO, 'miembro');
+    await aceptarInvitacion(NUEVO, 'A');
+    await sembrarInvitacion('B', NUEVO, 'miembro');
+    await assertFails(setDoc(doc(como(NUEVO), 'espacioDeUsuario', NUEVO), { espacioId: 'B', creadoEn: AHORA }));
+  });
+
+  it('nadie lee el espacio de otra persona', async () => {
+    await assertFails(getDoc(doc(como(EXTERNO), 'espacioDeUsuario', MIEMBRO_A)));
+  });
+
+  it('la plataforma lee su propio registro, pero no el de otra persona', async () => {
+    await assertSucceeds(getDoc(doc(como(PLATAFORMA), 'plataforma', PLATAFORMA)));
+    await assertFails(getDoc(doc(como(EXTERNO), 'plataforma', PLATAFORMA)));
+  });
+
+  it('el dueño lista las invitaciones de su espacio', async () => {
+    await sembrarInvitacion('A', NUEVO, 'miembro');
+    await assertSucceeds(getDocs(query(collection(como(DUENO_A), 'invitaciones'), where('espacioId', '==', 'A'))));
+  });
+
+  it('un miembro no lista las invitaciones de su espacio', async () => {
+    await sembrarInvitacion('A', NUEVO, 'miembro');
+    await assertFails(getDocs(query(collection(como(MIEMBRO_A), 'invitaciones'), where('espacioId', '==', 'A'))));
   });
 });
 

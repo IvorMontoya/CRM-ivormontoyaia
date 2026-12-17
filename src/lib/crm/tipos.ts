@@ -139,15 +139,37 @@ export interface Lead {
 
 export type CamposLead = Omit<Lead, "id" | "creadoEn" | "actualizadoEn">;
 
-export type RolMiembro = "admin" | "miembro";
+/** Dentro de un espacio: `dueno` gestiona el equipo; `miembro` trabaja con los datos. */
+export type RolMiembro = "dueno" | "miembro";
 
 export interface Miembro {
   /** Email del miembro; también es el id del documento. */
   email: string;
   rol: RolMiembro;
   creadoEn: string;
-  /** Nombre que pone el admin al añadir al miembro; se muestra hasta que la persona cambie el suyo. */
+  /** Nombre que se muestra en el equipo. */
   nombre?: string;
+}
+
+export type EstadoPago = "activo" | "pendiente" | "impagado" | "suspendido";
+
+/** Espacio de trabajo de un cliente. Solo la plataforma lo da de alta y de baja. */
+export interface Espacio {
+  id: string;
+  nombre: string;
+  responsableEmail: string;
+  creadoEn: string;
+  estadoPago: EstadoPago;
+}
+
+/** Invitación pendiente a un espacio. Su id es `{espacioId}__{email}`. */
+export interface Invitacion {
+  id: string;
+  espacioId: string;
+  email: string;
+  rol: RolMiembro;
+  creadoPor: string;
+  creadoEn: string;
 }
 
 export interface DatosCrm {

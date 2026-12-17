@@ -242,6 +242,23 @@ service cloud.firestore {
         || esPlataforma();
     }
 
+    // Espacio de cada persona (una sola). Se crea al aceptar una invitación, en el mismo lote que el miembro.
+    match /espacioDeUsuario/{email} {
+      allow read: if emailVerificado() && email == request.auth.token.email;
+      allow create: if emailVerificado() && email == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['espacioId', 'creadoEn'])
+        && request.resource.data.keys().hasAll(['espacioId', 'creadoEn'])
+        && texto(request.resource.data.espacioId, 128)
+        && fecha(request.resource.data.creadoEn)
+        && exists(/databases/$(database)/documents/invitaciones/$(request.resource.data.espacioId + '__' + email));
+      allow delete: if (emailVerificado() && email == request.auth.token.email) || esPlataforma();
+    }
+
+    // Registro de la plataforma: cada persona puede comprobar si es de la plataforma. No se escribe desde la app.
+    match /plataforma/{email} {
+      allow read: if emailVerificado() && email == request.auth.token.email;
+    }
+
     // Datos del espacio: solo miembros, y escribir solo con pago activo.
     match /espacios/{espacioId}/clientes/{clienteId} {
       allow read: if puedeLeer(espacioId);

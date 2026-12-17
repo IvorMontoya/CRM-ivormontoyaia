@@ -3,10 +3,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
+  query,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type CollectionReference,
   type DocumentReference,
@@ -25,9 +28,12 @@ import type {
   CamposEvento,
   Enlace,
   Entregable,
+  Espacio,
+  EstadoPago,
   Evento,
   EstadoProyecto,
   Ficha,
+  Invitacion,
   Nota,
   TipoNota,
   EtapaLead,
@@ -38,8 +44,9 @@ import type {
 } from "./tipos";
 
 // ---------------------------------------------------------------------------
-// Acceso a Firestore. Los datos de la agencia viven en `agencia/principal`;
-// las reglas (`firestore.rules`) solo dejan entrar a los miembros verificados.
+// Acceso a Firestore. Cada espacio tiene sus datos en `espacios/{espacioId}/...`.
+// Las reglas (`firestore.rules`) solo dejan leer y escribir a los miembros del espacio.
+// Todas las funciones de datos reciben el espacio como primer argumento.
 // ---------------------------------------------------------------------------
 
 type Coleccion = "clientes" | "proyectos" | "comentarios" | "leads";
@@ -59,20 +66,17 @@ function raiz() {
   return db;
 }
 
-// Ruta base de los datos compartidos. Todo el acceso a Firestore pasa por aquí.
-// Si los datos se separan por espacio (ver docs/ARQUITECTURA.md), solo cambia esta constante.
-const RUTA_BASE = "agencia/principal";
-
-function rutaCrm(...partes: string[]): string {
-  return [RUTA_BASE, ...partes].join("/");
+/** Ruta dentro de un espacio: `espacios/{espacioId}/...`. Es el único sitio que construye rutas de datos. */
+function rutaEspacio(espacioId: string, ...partes: string[]): string {
+  return ["espacios", espacioId, ...partes].join("/");
 }
 
-function coleccion(nombre: Coleccion): CollectionReference {
-  return collection(raiz(), rutaCrm(nombre));
+function coleccion(espacioId: string, nombre: Coleccion): CollectionReference {
+  return collection(raiz(), rutaEspacio(espacioId, nombre));
 }
 
-function referencia(nombre: Coleccion, id: string): DocumentReference {
-  return doc(raiz(), rutaCrm(nombre, id));
+function referencia(espacioId: string, nombre: Coleccion, id: string): DocumentReference {
+  return doc(raiz(), rutaEspacio(espacioId, nombre, id));
 }
 
 const recortar = (valor: unknown, maximo: number) =>
@@ -109,17 +113,132 @@ async function escribirPorLotes(operaciones: Operacion[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Lectura en tiempo real
+// Espacios, invitaciones y plataforma
+// ---------------------------------------------------------------------------
+
+const idInvitacion = (espacioId: string, email: string) => `${espacioId}__${email}`;
+
+/** Escucha el espacio al que pertenece la persona. Entrega `null` si no tiene ninguno. */
+export function suscribirEspacioDeUsuario(email: string, alCambiar: (espacioId: string | null) => void, alFallar: (error: Error) => void): Unsubscribe {
+  if (!db) return () => {};
+  return onSnapshot(
+    doc(raiz(), "espacioDeUsuario", email),
+    (snap) => alCambiar(snap.exists() ? String(snap.data().espacioId) : null),
+    alFallar,
+  );
+}
+
+/** Escucha el documento de un espacio. Entrega `null` si no existe (por ejemplo, tras una baja). */
+export function suscribirEspacio(espacioId: string, alCambiar: (espacio: Espacio | null) => void, alFallar: (error: Error) => void): Unsubscribe {
+  if (!db) return () => {};
+  return onSnapshot(
+    doc(raiz(), "espacios", espacioId),
+    (snap) => {
+      if (!snap.exists()) return alCambiar(null);
+      alCambiar({ id: snap.id, ...(snap.data() as Omit<Espacio, "id">) });
+    },
+    alFallar,
+  );
+}
+
+/** Invitaciones que ha recibido la persona. Para mostrar a quién aceptar cuando aún no tiene espacio. */
+export function suscribirMisInvitaciones(email: string, alCambiar: (invitaciones: Invitacion[]) => void, alFallar: (error: Error) => void): Unsubscribe {
+  if (!db) return () => {};
+  return onSnapshot(
+    query(collection(raiz(), "invitaciones"), where("email", "==", email)),
+    (snap) => alCambiar(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Invitacion, "id">) }))),
+    alFallar,
+  );
+}
+
+/** Invitaciones pendientes de un espacio. Solo las ven los dueños. */
+export function suscribirInvitaciones(espacioId: string, alCambiar: (invitaciones: Invitacion[]) => void, alFallar: (error: Error) => void): Unsubscribe {
+  if (!db) return () => {};
+  return onSnapshot(
+    query(collection(raiz(), "invitaciones"), where("espacioId", "==", espacioId)),
+    (snap) => alCambiar(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Invitacion, "id">) }))),
+    alFallar,
+  );
+}
+
+/** Acepta una invitación: alta como miembro, espacio asignado e invitación borrada, en un solo lote. */
+export async function aceptarInvitacion(espacioId: string, email: string, rol: RolMiembro): Promise<void> {
+  const lote = writeBatch(raiz());
+  lote.set(doc(raiz(), rutaEspacio(espacioId, "miembros", email)), { rol, creadoEn: ahora() });
+  lote.set(doc(raiz(), "espacioDeUsuario", email), { espacioId, creadoEn: ahora() });
+  lote.delete(doc(raiz(), "invitaciones", idInvitacion(espacioId, email)));
+  await lote.commit();
+}
+
+/** Invita a una persona a un espacio. Lo puede hacer un dueño (solo como miembro) o la plataforma. */
+export async function invitarMiembro(espacioId: string, email: string, rol: RolMiembro, creadoPor: string): Promise<void> {
+  const correo = email.trim().toLowerCase();
+  await setDoc(doc(raiz(), "invitaciones", idInvitacion(espacioId, correo)), {
+    espacioId,
+    email: correo,
+    rol,
+    creadoPor: recortar(creadoPor, LIMITES.email),
+    creadoEn: ahora(),
+  });
+}
+
+export async function cancelarInvitacion(espacioId: string, email: string): Promise<void> {
+  await deleteDoc(doc(raiz(), "invitaciones", idInvitacion(espacioId, email.trim().toLowerCase())));
+}
+
+/** Quita a alguien del equipo. El dueño puede quitar a cualquiera; cualquiera puede salirse. */
+export async function quitarMiembro(espacioId: string, email: string): Promise<void> {
+  await deleteDoc(doc(raiz(), rutaEspacio(espacioId, "miembros", email.trim().toLowerCase())));
+}
+
+/** Da de alta un espacio y deja invitado a su responsable como dueño. Solo la plataforma. */
+export async function crearEspacio(nombre: string, responsableEmail: string, creadoPor: string): Promise<string> {
+  const correo = responsableEmail.trim().toLowerCase();
+  const ref = doc(collection(raiz(), "espacios"));
+  // Primero el espacio: las reglas comprueban que exista antes de invitar.
+  await setDoc(ref, {
+    nombre: recortar(nombre, LIMITES.nombre),
+    responsableEmail: correo,
+    creadoEn: ahora(),
+    estadoPago: "pendiente",
+  });
+  await invitarMiembro(ref.id, correo, "dueno", creadoPor);
+  return ref.id;
+}
+
+export async function cambiarEstadoPago(espacioId: string, estado: EstadoPago): Promise<void> {
+  await updateDoc(doc(raiz(), "espacios", espacioId), { estadoPago: estado });
+}
+
+/** Lista de todos los espacios. Solo la plataforma la puede leer. */
+export function suscribirEspacios(alCambiar: (espacios: Espacio[]) => void, alFallar: (error: Error) => void): Unsubscribe {
+  if (!db) return () => {};
+  return onSnapshot(
+    collection(raiz(), "espacios"),
+    (snap) => alCambiar(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Espacio, "id">) }))),
+    alFallar,
+  );
+}
+
+/** Indica si la persona está en el registro de la plataforma. */
+export async function esPlataforma(email: string): Promise<boolean> {
+  const snap = await getDoc(doc(raiz(), "plataforma", email));
+  return snap.exists();
+}
+
+// ---------------------------------------------------------------------------
+// Lectura en tiempo real de los datos del espacio
 // ---------------------------------------------------------------------------
 
 const porCreacion = <T extends { creadoEn: string }>(items: T[]) =>
   items.sort((a, b) => String(a.creadoEn ?? "").localeCompare(String(b.creadoEn ?? "")));
 
 /**
- * Escucha las colecciones de la agencia y los miembros.
+ * Escucha las colecciones del espacio y sus miembros.
  * Si las reglas deniegan el acceso (no eres miembro o no has verificado el email), `alFallar` avisa.
  */
 export function suscribirDatos(
+  espacioId: string,
   alCambiar: (datos: DatosCrm) => void,
   alFallar: (error: Error) => void,
 ): Unsubscribe {
@@ -143,7 +262,7 @@ export function suscribirDatos(
   };
 
   const u1 = onSnapshot(
-    coleccion("clientes"),
+    coleccion(espacioId, "clientes"),
     (snap) => {
       clientes = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Cliente, "id">) })));
       listo.clientes = true;
@@ -152,7 +271,7 @@ export function suscribirDatos(
     alFallar,
   );
   const u2 = onSnapshot(
-    coleccion("proyectos"),
+    coleccion(espacioId, "proyectos"),
     (snap) => {
       proyectos = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Proyecto, "id">) })));
       listo.proyectos = true;
@@ -161,7 +280,7 @@ export function suscribirDatos(
     alFallar,
   );
   const u3 = onSnapshot(
-    coleccion("comentarios"),
+    coleccion(espacioId, "comentarios"),
     (snap) => {
       comentarios = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Comentario, "id">) })));
       listo.comentarios = true;
@@ -170,7 +289,7 @@ export function suscribirDatos(
     alFallar,
   );
   const u4 = onSnapshot(
-    coleccion("leads"),
+    coleccion(espacioId, "leads"),
     (snap) => {
       leads = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Lead, "id">) })));
       listo.leads = true;
@@ -179,7 +298,7 @@ export function suscribirDatos(
     alFallar,
   );
   const u5 = onSnapshot(
-    collection(raiz(), "miembros"),
+    collection(raiz(), rutaEspacio(espacioId, "miembros")),
     (snap) => {
       miembros = snap.docs
         .map((d) => ({ email: d.id, ...(d.data() as Omit<Miembro, "email">) }))
@@ -203,8 +322,8 @@ export function suscribirDatos(
 // Clientes, proyectos y comentarios
 // ---------------------------------------------------------------------------
 
-export async function crearCliente(campos: CamposCliente): Promise<void> {
-  await addDoc(coleccion("clientes"), {
+export async function crearCliente(espacioId: string, campos: CamposCliente): Promise<void> {
+  await addDoc(coleccion(espacioId, "clientes"), {
     nombre: recortar(campos.nombre, LIMITES.nombre),
     empresa: recortar(campos.empresa, LIMITES.empresa),
     email: recortar(campos.email, LIMITES.email),
@@ -213,27 +332,27 @@ export async function crearCliente(campos: CamposCliente): Promise<void> {
 }
 
 /** Borra el cliente con sus proyectos y comentarios. Los hijos se borran antes que el padre. */
-export async function eliminarCliente(datos: DatosCrm, clienteId: string): Promise<void> {
+export async function eliminarCliente(espacioId: string, datos: DatosCrm, clienteId: string): Promise<void> {
   const proyectos = datos.proyectos.filter((p) => p.clienteId === clienteId);
   const idsProyectos = new Set(proyectos.map((p) => p.id));
   const comentarios = datos.comentarios.filter((c) => idsProyectos.has(c.proyectoId));
 
   // La ficha del cliente (enlaces, entregables y notas) también se borra con él.
   const subcolecciones = await Promise.all(
-    (["enlaces", "entregables", "notas"] as const).map((nombre) => getDocs(subcoleccion(clienteId, nombre))),
+    (["enlaces", "entregables", "notas"] as const).map((nombre) => getDocs(subcoleccion(espacioId, clienteId, nombre))),
   );
   const fichaRefs = subcolecciones.flatMap((snap) => snap.docs.map((d) => d.ref));
 
   await escribirPorLotes([
     ...fichaRefs.map((ref) => (lote: WriteBatch) => lote.delete(ref)),
-    ...comentarios.map((c) => (lote: WriteBatch) => lote.delete(referencia("comentarios", c.id))),
-    ...proyectos.map((p) => (lote: WriteBatch) => lote.delete(referencia("proyectos", p.id))),
-    (lote: WriteBatch) => lote.delete(referencia("clientes", clienteId)),
+    ...comentarios.map((c) => (lote: WriteBatch) => lote.delete(referencia(espacioId, "comentarios", c.id))),
+    ...proyectos.map((p) => (lote: WriteBatch) => lote.delete(referencia(espacioId, "proyectos", p.id))),
+    (lote: WriteBatch) => lote.delete(referencia(espacioId, "clientes", clienteId)),
   ]);
 }
 
-export async function crearProyecto(campos: CamposProyecto): Promise<void> {
-  await addDoc(coleccion("proyectos"), {
+export async function crearProyecto(espacioId: string, campos: CamposProyecto): Promise<void> {
+  await addDoc(coleccion(espacioId, "proyectos"), {
     clienteId: recortar(campos.clienteId, LIMITES.clienteId),
     nombre: recortar(campos.nombre, LIMITES.nombre),
     descripcion: recortar(campos.descripcion, LIMITES.descripcion),
@@ -245,20 +364,20 @@ export async function crearProyecto(campos: CamposProyecto): Promise<void> {
   });
 }
 
-export async function actualizarEstadoProyecto(proyectoId: string, estado: EstadoProyecto): Promise<void> {
-  await updateDoc(referencia("proyectos", proyectoId), { estado: estadoValido(estado) });
+export async function actualizarEstadoProyecto(espacioId: string, proyectoId: string, estado: EstadoProyecto): Promise<void> {
+  await updateDoc(referencia(espacioId, "proyectos", proyectoId), { estado: estadoValido(estado) });
 }
 
-export async function eliminarProyecto(datos: DatosCrm, proyectoId: string): Promise<void> {
+export async function eliminarProyecto(espacioId: string, datos: DatosCrm, proyectoId: string): Promise<void> {
   const comentarios = datos.comentarios.filter((c) => c.proyectoId === proyectoId);
   await escribirPorLotes([
-    ...comentarios.map((c) => (lote: WriteBatch) => lote.delete(referencia("comentarios", c.id))),
-    (lote: WriteBatch) => lote.delete(referencia("proyectos", proyectoId)),
+    ...comentarios.map((c) => (lote: WriteBatch) => lote.delete(referencia(espacioId, "comentarios", c.id))),
+    (lote: WriteBatch) => lote.delete(referencia(espacioId, "proyectos", proyectoId)),
   ]);
 }
 
-export async function crearComentario(proyectoId: string, texto: string, autor: string): Promise<void> {
-  await addDoc(coleccion("comentarios"), {
+export async function crearComentario(espacioId: string, proyectoId: string, texto: string, autor: string): Promise<void> {
+  await addDoc(coleccion(espacioId, "comentarios"), {
     proyectoId: recortar(proyectoId, LIMITES.clienteId),
     texto: recortar(texto, LIMITES.texto),
     // Las reglas exigen que el autor sea el email del usuario autenticado.
@@ -267,39 +386,36 @@ export async function crearComentario(proyectoId: string, texto: string, autor: 
   });
 }
 
-export async function eliminarComentario(comentarioId: string): Promise<void> {
-  await deleteDoc(referencia("comentarios", comentarioId));
+export async function eliminarComentario(espacioId: string, comentarioId: string): Promise<void> {
+  await deleteDoc(referencia(espacioId, "comentarios", comentarioId));
 }
-
-// ---------------------------------------------------------------------------
-// Leads
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Ficha de entrega de cada cliente: resumen, enlaces, entregables y notas
 // ---------------------------------------------------------------------------
 
-function subcoleccion(clienteId: string, nombre: "enlaces" | "entregables" | "notas"): CollectionReference {
-  return collection(raiz(), rutaCrm("clientes", clienteId, nombre));
+function subcoleccion(espacioId: string, clienteId: string, nombre: "enlaces" | "entregables" | "notas"): CollectionReference {
+  return collection(raiz(), rutaEspacio(espacioId, "clientes", clienteId, nombre));
 }
 
 function referenciaSub(
+  espacioId: string,
   clienteId: string,
   nombre: "enlaces" | "entregables" | "notas",
   id: string,
 ): DocumentReference {
-  return doc(raiz(), rutaCrm("clientes", clienteId, nombre, id));
+  return doc(raiz(), rutaEspacio(espacioId, "clientes", clienteId, nombre, id));
 }
 
 /** Escucha enlaces, entregables y notas de un cliente. Se llama solo al abrir su ficha. */
-export function suscribirFicha(clienteId: string, alCambiar: (ficha: Ficha) => void): Unsubscribe {
+export function suscribirFicha(espacioId: string, clienteId: string, alCambiar: (ficha: Ficha) => void): Unsubscribe {
   if (!db) return () => {};
 
   const estado: Ficha = { enlaces: [], entregables: [], notas: [] };
   const alFallar = (error: Error) => console.error(error);
 
   const u1 = onSnapshot(
-    subcoleccion(clienteId, "enlaces"),
+    subcoleccion(espacioId, clienteId, "enlaces"),
     (snap) => {
       estado.enlaces = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enlace, "id">) })));
       alCambiar({ ...estado });
@@ -307,7 +423,7 @@ export function suscribirFicha(clienteId: string, alCambiar: (ficha: Ficha) => v
     alFallar,
   );
   const u2 = onSnapshot(
-    subcoleccion(clienteId, "entregables"),
+    subcoleccion(espacioId, clienteId, "entregables"),
     (snap) => {
       estado.entregables = porCreacion(
         snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Entregable, "id">) })),
@@ -317,7 +433,7 @@ export function suscribirFicha(clienteId: string, alCambiar: (ficha: Ficha) => v
     alFallar,
   );
   const u3 = onSnapshot(
-    subcoleccion(clienteId, "notas"),
+    subcoleccion(espacioId, clienteId, "notas"),
     (snap) => {
       estado.notas = porCreacion(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Nota, "id">) })));
       alCambiar({ ...estado });
@@ -332,24 +448,24 @@ export function suscribirFicha(clienteId: string, alCambiar: (ficha: Ficha) => v
   };
 }
 
-export async function actualizarResumen(clienteId: string, resumen: string): Promise<void> {
-  await updateDoc(referencia("clientes", clienteId), { resumen: recortar(resumen, 3000) });
+export async function actualizarResumen(espacioId: string, clienteId: string, resumen: string): Promise<void> {
+  await updateDoc(referencia(espacioId, "clientes", clienteId), { resumen: recortar(resumen, 3000) });
 }
 
-export async function crearEnlace(clienteId: string, nombre: string, url: string): Promise<void> {
-  await addDoc(subcoleccion(clienteId, "enlaces"), {
+export async function crearEnlace(espacioId: string, clienteId: string, nombre: string, url: string): Promise<void> {
+  await addDoc(subcoleccion(espacioId, clienteId, "enlaces"), {
     nombre: recortar(nombre, 80),
     url: recortar(url, 500),
     creadoEn: ahora(),
   });
 }
 
-export async function eliminarEnlace(clienteId: string, enlaceId: string): Promise<void> {
-  await deleteDoc(referenciaSub(clienteId, "enlaces", enlaceId));
+export async function eliminarEnlace(espacioId: string, clienteId: string, enlaceId: string): Promise<void> {
+  await deleteDoc(referenciaSub(espacioId, clienteId, "enlaces", enlaceId));
 }
 
-export async function crearEntregable(clienteId: string, texto: string, proyectoId?: string): Promise<void> {
-  await addDoc(subcoleccion(clienteId, "entregables"), {
+export async function crearEntregable(espacioId: string, clienteId: string, texto: string, proyectoId?: string): Promise<void> {
+  await addDoc(subcoleccion(espacioId, clienteId, "entregables"), {
     texto: recortar(texto, 200),
     hecho: false,
     ...(proyectoId ? { proyectoId: recortar(proyectoId, LIMITES.clienteId) } : {}),
@@ -357,20 +473,21 @@ export async function crearEntregable(clienteId: string, texto: string, proyecto
   });
 }
 
-export async function cambiarEntregable(clienteId: string, entregableId: string, hecho: boolean): Promise<void> {
-  await updateDoc(referenciaSub(clienteId, "entregables", entregableId), { hecho });
+export async function cambiarEntregable(espacioId: string, clienteId: string, entregableId: string, hecho: boolean): Promise<void> {
+  await updateDoc(referenciaSub(espacioId, clienteId, "entregables", entregableId), { hecho });
 }
 
-export async function eliminarEntregable(clienteId: string, entregableId: string): Promise<void> {
-  await deleteDoc(referenciaSub(clienteId, "entregables", entregableId));
+export async function eliminarEntregable(espacioId: string, clienteId: string, entregableId: string): Promise<void> {
+  await deleteDoc(referenciaSub(espacioId, clienteId, "entregables", entregableId));
 }
 
 export async function crearNota(
+  espacioId: string,
   clienteId: string,
   campos: { tipo: TipoNota; texto: string; proyectoId?: string },
   autor: string,
 ): Promise<void> {
-  await addDoc(subcoleccion(clienteId, "notas"), {
+  await addDoc(subcoleccion(espacioId, clienteId, "notas"), {
     tipo: campos.tipo,
     texto: recortar(campos.texto, LIMITES.texto),
     // Las reglas exigen que el autor sea el email del usuario autenticado.
@@ -381,29 +498,29 @@ export async function crearNota(
   });
 }
 
-export async function cambiarNotaHecha(clienteId: string, notaId: string, hecha: boolean): Promise<void> {
-  await updateDoc(referenciaSub(clienteId, "notas", notaId), { hecha });
+export async function cambiarNotaHecha(espacioId: string, clienteId: string, notaId: string, hecha: boolean): Promise<void> {
+  await updateDoc(referenciaSub(espacioId, clienteId, "notas", notaId), { hecha });
 }
 
-export async function eliminarNota(clienteId: string, notaId: string): Promise<void> {
-  await deleteDoc(referenciaSub(clienteId, "notas", notaId));
+export async function eliminarNota(espacioId: string, clienteId: string, notaId: string): Promise<void> {
+  await deleteDoc(referenciaSub(espacioId, clienteId, "notas", notaId));
 }
 
 // ---------------------------------------------------------------------------
-// Calendario de la agencia
+// Calendario del espacio
 // ---------------------------------------------------------------------------
 
-export function suscribirEventos(alCambiar: (eventos: Evento[]) => void): Unsubscribe {
+export function suscribirEventos(espacioId: string, alCambiar: (eventos: Evento[]) => void): Unsubscribe {
   if (!db) return () => {};
   return onSnapshot(
-    collection(raiz(), rutaCrm("eventos")),
+    collection(raiz(), rutaEspacio(espacioId, "eventos")),
     (snap) => alCambiar(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Evento, "id">) }))),
     (error) => console.error(error),
   );
 }
 
-export async function crearEvento(campos: CamposEvento, autor: string): Promise<void> {
-  await addDoc(collection(raiz(), rutaCrm("eventos")), {
+export async function crearEvento(espacioId: string, campos: CamposEvento, autor: string): Promise<void> {
+  await addDoc(collection(raiz(), rutaEspacio(espacioId, "eventos")), {
     titulo: recortar(campos.titulo, 120),
     fecha: campos.fecha,
     tipo: campos.tipo,
@@ -420,29 +537,33 @@ export async function crearEvento(campos: CamposEvento, autor: string): Promise<
   });
 }
 
-export async function eliminarEvento(eventoId: string): Promise<void> {
-  await deleteDoc(doc(raiz(), rutaCrm("eventos", eventoId)));
+export async function eliminarEvento(espacioId: string, eventoId: string): Promise<void> {
+  await deleteDoc(doc(raiz(), rutaEspacio(espacioId, "eventos", eventoId)));
 }
 
-export async function crearLead(campos: CamposLead): Promise<void> {
-  await addDoc(coleccion("leads"), limpiarLead(campos, ahora()));
+// ---------------------------------------------------------------------------
+// Leads
+// ---------------------------------------------------------------------------
+
+export async function crearLead(espacioId: string, campos: CamposLead): Promise<void> {
+  await addDoc(coleccion(espacioId, "leads"), limpiarLead(campos, ahora()));
 }
 
-export async function actualizarLead(leadId: string, campos: CamposLead): Promise<void> {
-  await updateDoc(referencia("leads", leadId), { ...limpiarLead(campos, undefined), actualizadoEn: ahora() });
+export async function actualizarLead(espacioId: string, leadId: string, campos: CamposLead): Promise<void> {
+  await updateDoc(referencia(espacioId, "leads", leadId), { ...limpiarLead(campos, undefined), actualizadoEn: ahora() });
 }
 
-export async function cambiarEtapaLead(leadId: string, etapa: EtapaLead): Promise<void> {
-  await updateDoc(referencia("leads", leadId), { etapa: etapaValida(etapa), actualizadoEn: ahora() });
+export async function cambiarEtapaLead(espacioId: string, leadId: string, etapa: EtapaLead): Promise<void> {
+  await updateDoc(referencia(espacioId, "leads", leadId), { etapa: etapaValida(etapa), actualizadoEn: ahora() });
 }
 
-export async function eliminarLead(leadId: string): Promise<void> {
-  await deleteDoc(referencia("leads", leadId));
+export async function eliminarLead(espacioId: string, leadId: string): Promise<void> {
+  await deleteDoc(referencia(espacioId, "leads", leadId));
 }
 
 /** Crea un cliente a partir del lead y marca el lead como ganado, enlazado al cliente. */
-export async function convertirLeadEnCliente(lead: Lead): Promise<void> {
-  const clienteRef = doc(coleccion("clientes"));
+export async function convertirLeadEnCliente(espacioId: string, lead: Lead): Promise<void> {
+  const clienteRef = doc(coleccion(espacioId, "clientes"));
   const lote = writeBatch(raiz());
   lote.set(clienteRef, {
     nombre: recortar(lead.empresa || lead.nombreContacto, LIMITES.nombre) || "Sin nombre",
@@ -450,7 +571,7 @@ export async function convertirLeadEnCliente(lead: Lead): Promise<void> {
     email: recortar(lead.email, LIMITES.email),
     creadoEn: ahora(),
   });
-  lote.update(referencia("leads", lead.id), {
+  lote.update(referencia(espacioId, "leads", lead.id), {
     etapa: "ganado",
     clienteId: clienteRef.id,
     actualizadoEn: ahora(),
@@ -476,29 +597,12 @@ function limpiarLead(campos: CamposLead, creadoEn: string | undefined) {
 }
 
 // ---------------------------------------------------------------------------
-// Equipo (solo admins: lo impiden las reglas si no lo son)
-// ---------------------------------------------------------------------------
-
-export async function agregarMiembro(email: string, rol: RolMiembro, nombre: string): Promise<void> {
-  const id = email.trim().toLowerCase();
-  const nombreLimpio = recortar(nombre, LIMITES.nombre);
-  await setDoc(doc(raiz(), "miembros", id), {
-    rol,
-    creadoEn: ahora(),
-    ...(nombreLimpio ? { nombre: nombreLimpio } : {}),
-  });
-}
-
-export async function quitarMiembro(email: string): Promise<void> {
-  await deleteDoc(doc(raiz(), "miembros", email.trim().toLowerCase()));
-}
-
-// ---------------------------------------------------------------------------
 // Importación desde el navegador y migración desde la versión anterior
 // ---------------------------------------------------------------------------
 
 /** Copia los datos guardados en el navegador (versión anterior). Genera ids nuevos y reenlaza. */
 export async function importarDatosLocales(
+  espacioId: string,
   locales: DatosLocales,
   autorDeComentarios: string,
 ): Promise<{ clientes: number; proyectos: number; comentarios: number }> {
@@ -507,7 +611,7 @@ export async function importarDatosLocales(
   const idProyectos = new Map<string, string>();
 
   for (const c of locales.clientes) {
-    const ref = doc(coleccion("clientes"));
+    const ref = doc(coleccion(espacioId, "clientes"));
     idClientes.set(c.id, ref.id);
     operaciones.push((lote) =>
       lote.set(ref, {
@@ -523,7 +627,7 @@ export async function importarDatosLocales(
   for (const p of locales.proyectos) {
     const clienteNuevo = idClientes.get(p.clienteId);
     if (!clienteNuevo) continue;
-    const ref = doc(coleccion("proyectos"));
+    const ref = doc(coleccion(espacioId, "proyectos"));
     idProyectos.set(p.id, ref.id);
     proyectos++;
     operaciones.push((lote) =>
@@ -544,7 +648,7 @@ export async function importarDatosLocales(
     if (!proyectoNuevo || !texto) continue;
     comentarios++;
     operaciones.push((lote) =>
-      lote.set(doc(coleccion("comentarios")), {
+      lote.set(doc(coleccion(espacioId, "comentarios")), {
         proyectoId: proyectoNuevo,
         texto,
         autor: autorDeComentarios,
@@ -558,10 +662,10 @@ export async function importarDatosLocales(
 }
 
 /**
- * Copia los datos de la versión anterior (`usuarios/{uid}`) a la agencia compartida.
+ * Copia los datos de la versión anterior (`usuarios/{uid}`) al espacio indicado.
  * Mantiene los mismos ids, así que repetirla no duplica nada.
  */
-export async function migrarDesdeUsuario(uid: string): Promise<{ clientes: number; proyectos: number; comentarios: number }> {
+export async function migrarDesdeUsuario(espacioId: string, uid: string): Promise<{ clientes: number; proyectos: number; comentarios: number }> {
   const leer = (nombre: "clientes" | "proyectos" | "comentarios") =>
     getDocs(collection(raiz(), "usuarios", uid, nombre)).then((snap) => snap.docs);
 
@@ -572,9 +676,9 @@ export async function migrarDesdeUsuario(uid: string): Promise<{ clientes: numbe
   ]);
 
   const operaciones: Operacion[] = [
-    ...clientes.map((d) => (lote: WriteBatch) => lote.set(referencia("clientes", d.id), d.data())),
-    ...proyectos.map((d) => (lote: WriteBatch) => lote.set(referencia("proyectos", d.id), d.data())),
-    ...comentarios.map((d) => (lote: WriteBatch) => lote.set(referencia("comentarios", d.id), d.data())),
+    ...clientes.map((d) => (lote: WriteBatch) => lote.set(referencia(espacioId, "clientes", d.id), d.data())),
+    ...proyectos.map((d) => (lote: WriteBatch) => lote.set(referencia(espacioId, "proyectos", d.id), d.data())),
+    ...comentarios.map((d) => (lote: WriteBatch) => lote.set(referencia(espacioId, "comentarios", d.id), d.data())),
   ];
 
   await escribirPorLotes(operaciones);

@@ -4,8 +4,8 @@ export interface Pestana {
   titulo: string;
   url: string;
   icono: LucideIcon;
-  /** Solo se muestra a los administradores de la agencia. */
-  soloAdmin?: boolean;
+  /** Solo se muestra a los dueños del espacio. */
+  soloDueno?: boolean;
 }
 
 // Para añadir una pestaña nueva al menú lateral, basta con añadirla aquí
@@ -15,6 +15,6 @@ export const PESTANAS: Pestana[] = [
   { titulo: "Leads", url: "/panel/leads", icono: Target },
   { titulo: "Calendario", url: "/panel/calendario", icono: CalendarDays },
   { titulo: "Clientes", url: "/panel/clientes", icono: Users },
-  { titulo: "Equipo", url: "/panel/equipo", icono: ShieldCheck, soloAdmin: true },
+  { titulo: "Equipo", url: "/panel/equipo", icono: ShieldCheck, soloDueno: true },
   { titulo: "Mi perfil", url: "/panel/perfil", icono: User },
 ];
