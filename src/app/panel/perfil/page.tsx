@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/components/auth-provider";
+import { useCrm } from "@/components/crm-provider";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -76,6 +77,7 @@ function DatosPersonales({ usuario, onGuardado }: { usuario: User; onGuardado: (
 }
 
 function CambiarEmail({ usuario }: { usuario: User }) {
+  const { espacioId } = useCrm();
   const [nuevoEmail, setNuevoEmail] = useState("");
   const [contrasenaActual, setContrasenaActual] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -86,6 +88,15 @@ function CambiarEmail({ usuario }: { usuario: User }) {
     const destino = nuevoEmail.trim();
     if (destino.toLowerCase() === (usuario.email ?? "").toLowerCase()) {
       toast.error("Esa ya es tu dirección actual.");
+      return;
+    }
+    // Con espacio, el acceso se busca por el email: cambiarlo deja fuera hasta una nueva invitación.
+    if (
+      espacioId &&
+      !window.confirm(
+        "Si cambias el email perderás el acceso a tu espacio hasta que tu dueño te invite con la nueva dirección. ¿Quieres continuar?",
+      )
+    ) {
       return;
     }
     setEnviando(true);
@@ -111,6 +122,11 @@ function CambiarEmail({ usuario }: { usuario: User }) {
       </CardHeader>
       <form onSubmit={enviar}>
         <CardContent className="space-y-4">
+          {espacioId && (
+            <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+              Si cambias tu email perderás el acceso a tu espacio hasta que tu dueño te invite con la nueva dirección.
+            </p>
+          )}
           {enviadoA && (
             <p className="rounded-md border bg-muted/40 p-3 text-sm">
               Hemos enviado un enlace a <strong>{enviadoA}</strong>. El cambio se completa al confirmarlo. Después,

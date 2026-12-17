@@ -120,7 +120,7 @@ Los módulos aprobados pero no implementados están en `planning/`.
 - [x] Enlace a `/plataforma/` en el menú, solo para quien está en `plataforma/{email}`. La página tiene un enlace de vuelta al panel.
 - [ ] Revisión legal del plazo de conservación de los espacios suspendidos (sección 9.7).
 - [x] Entrega de emails de Firebase: el de recuperación de contraseña llegó a Recibidos en Gmail (prueba del 2026-12-17). El de verificación no se ha probado.
-- [ ] Cambio de email de un miembro: al cambiarlo en Mi perfil, la membresía y `espacioDeUsuario` quedan ligadas al email antiguo, así que la persona pierde el acceso hasta que el dueño la invite con el nuevo email. La pantalla no lo avisa. Decidir si se bloquea el cambio, se avisa antes, o se acepta.
+- [x] Cambio de email de un miembro: la membresía y `espacioDeUsuario` quedan ligadas al email antiguo, así que la persona pierde el acceso hasta que el dueño la invite con el nuevo email. Decisión del responsable: avisar antes. En Mi perfil, quien tiene espacio ve un aviso y debe confirmarlo. El cambio no se bloquea.
 
 ## 8. Registro de cambios de arquitectura
 
