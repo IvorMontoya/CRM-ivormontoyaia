@@ -52,7 +52,7 @@ export function FichaCliente({ cliente, proyectos }: { cliente: Cliente; proyect
 }
 
 function ResumenCliente({ clienteId, resumenInicial }: { clienteId: string; resumenInicial: string }) {
-  const { espacioId } = useCrm();
+  const { espacioId, puedeEscribir } = useCrm();
   const [resumen, setResumen] = useState(resumenInicial);
   const [guardando, setGuardando] = useState(false);
 
@@ -73,22 +73,25 @@ function ResumenCliente({ clienteId, resumenInicial }: { clienteId: string; resu
       <h3 className="text-sm font-medium">Resumen</h3>
       <Textarea
         value={resumen}
+        readOnly={!puedeEscribir}
         onChange={(e) => setResumen(e.target.value)}
         rows={4}
         maxLength={3000}
         placeholder="Qué hace tu equipo para este cliente, acuerdos generales, contexto..."
       />
-      <div className="flex justify-end">
-        <Button size="sm" onClick={() => void guardar()} disabled={guardando}>
-          Guardar resumen
-        </Button>
-      </div>
+      {puedeEscribir && (
+        <div className="flex justify-end">
+          <Button size="sm" onClick={() => void guardar()} disabled={guardando}>
+            Guardar resumen
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
 
 function EnlacesCliente({ clienteId, enlaces }: { clienteId: string; enlaces: Enlace[] }) {
-  const { espacioId } = useCrm();
+  const { espacioId, puedeEscribir } = useCrm();
   const [nombre, setNombre] = useState("");
   const [url, setUrl] = useState("");
 
@@ -132,19 +135,21 @@ function EnlacesCliente({ clienteId, enlaces }: { clienteId: string; enlaces: En
               <span className="truncate font-medium">{e.nombre}</span>
               <ExternalLink className="size-3.5 shrink-0" />
             </a>
-            <Button variant="ghost" size="icon" className="size-8 shrink-0" onClick={() => void quitar(e.id)} aria-label={`Eliminar ${e.nombre}`}>
-              <Trash2 className="size-4" />
-            </Button>
+            {puedeEscribir && (
+              <Button variant="ghost" size="icon" className="size-8 shrink-0" onClick={() => void quitar(e.id)} aria-label={`Eliminar ${e.nombre}`}>
+                <Trash2 className="size-4" />
+              </Button>
+            )}
           </li>
         ))}
       </ul>
-      <form onSubmit={anadir} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+      {puedeEscribir && <form onSubmit={anadir} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
         <Input placeholder="Nombre (ej. Panel de hosting)" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} />
         <Input placeholder="https://..." value={url} onChange={(e) => setUrl(e.target.value)} required maxLength={500} />
         <Button type="submit" size="sm">
           Añadir enlace
         </Button>
-      </form>
+      </form>}
     </section>
   );
 }
@@ -158,7 +163,7 @@ function EntregablesCliente({
   entregables: Entregable[];
   proyectos: Proyecto[];
 }) {
-  const { espacioId } = useCrm();
+  const { espacioId, puedeEscribir } = useCrm();
   const [texto, setTexto] = useState("");
   const [proyectoId, setProyectoId] = useState("");
   const hechos = entregables.filter((e) => e.hecho).length;
@@ -206,20 +211,23 @@ function EntregablesCliente({
                 <input
                   type="checkbox"
                   checked={e.hecho}
+                  disabled={!puedeEscribir}
                   onChange={(ev) => void cambiar(e.id, ev.target.checked)}
                   className="size-4 shrink-0"
                 />
                 <span className={e.hecho ? "truncate text-muted-foreground line-through" : "truncate"}>{e.texto}</span>
                 {proyecto && <Badge variant="outline" className="shrink-0">{proyecto.nombre}</Badge>}
               </label>
-              <Button variant="ghost" size="icon" className="size-8 shrink-0" onClick={() => void quitar(e.id)} aria-label="Eliminar entregable">
-                <Trash2 className="size-4" />
-              </Button>
+              {puedeEscribir && (
+                <Button variant="ghost" size="icon" className="size-8 shrink-0" onClick={() => void quitar(e.id)} aria-label="Eliminar entregable">
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
-      <form onSubmit={anadir} className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
+      {puedeEscribir && <form onSubmit={anadir} className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
         <Input placeholder="Qué hay que entregar" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={200} />
         <select aria-label="Proyecto del entregable" value={proyectoId} onChange={(e) => setProyectoId(e.target.value)} className={seleccionClase}>
           <option value="">Sin proyecto</option>
@@ -232,7 +240,7 @@ function EntregablesCliente({
         <Button type="submit" size="sm">
           Añadir entregable
         </Button>
-      </form>
+      </form>}
     </section>
   );
 }
@@ -250,7 +258,7 @@ function NotasCliente({
   emailUsuario: string;
   esAdmin: boolean;
 }) {
-  const { espacioId } = useCrm();
+  const { espacioId, puedeEscribir } = useCrm();
   const [tipo, setTipo] = useState<TipoNota>("nota");
   const [texto, setTexto] = useState("");
   const [proyectoId, setProyectoId] = useState("");
@@ -305,7 +313,7 @@ function NotasCliente({
                 <span className="truncate">
                   {n.autor} · {fechaHora(n.creadoEn)}
                 </span>
-                {puedeBorrar && (
+                {puedeBorrar && puedeEscribir && (
                   <Button variant="ghost" size="icon" className="ml-auto size-7" onClick={() => void quitar(n.id)} aria-label="Eliminar nota">
                     <Trash2 className="size-3.5" />
                   </Button>
@@ -319,6 +327,7 @@ function NotasCliente({
                   <input
                     type="checkbox"
                     checked={!!n.hecha}
+                    disabled={!puedeEscribir}
                     onChange={(ev) => void cambiarHecha(n.id, ev.target.checked)}
                     className="size-4"
                   />
@@ -329,7 +338,7 @@ function NotasCliente({
           );
         })}
       </ul>
-      <form onSubmit={anadir} className="space-y-2">
+      {puedeEscribir && <form onSubmit={anadir} className="space-y-2">
         <Textarea
           placeholder="Escribe una nota o una solicitud del cliente..."
           value={texto}
@@ -354,7 +363,7 @@ function NotasCliente({
             Añadir
           </Button>
         </div>
-      </form>
+      </form>}
     </section>
   );
 }

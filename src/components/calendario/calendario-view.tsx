@@ -187,7 +187,7 @@ function DiaDetalle({
   esAdmin: boolean;
   onCerrar: () => void;
 }) {
-  const { datos, espacioId } = useCrm();
+  const { datos, espacioId, puedeEscribir } = useCrm();
   const [fechaEvento, setFechaEvento] = useState(fecha);
   const [titulo, setTitulo] = useState("");
   const [hora, setHora] = useState("");
@@ -269,7 +269,7 @@ function DiaDetalle({
         </Button>
       </CardHeader>
       <CardContent className="space-y-6">
-        <form onSubmit={anadir} className="space-y-3">
+        {puedeEscribir && <form onSubmit={anadir} className="space-y-3">
           <h3 className="flex items-center gap-2 text-sm font-medium">
             <Plus className="size-4" /> Nuevo evento
           </h3>
@@ -357,7 +357,7 @@ function DiaDetalle({
               Añadir evento
             </Button>
           </div>
-        </form>
+        </form>}
 
         <div className="space-y-2 border-t pt-4">
           <h3 className="text-sm font-medium">Programado este día</h3>
@@ -376,7 +376,7 @@ function DiaDetalle({
                     {it.descripcion && <p className="whitespace-pre-line text-xs text-muted-foreground">{it.descripcion}</p>}
                     {it.creadoPor && <p className="text-xs text-muted-foreground">{it.creadoPor}</p>}
                   </div>
-                  {puedeBorrar && (
+                  {puedeBorrar && puedeEscribir && (
                     <Button variant="ghost" size="icon" className="size-8 shrink-0" onClick={() => void quitar(it.id)} aria-label="Eliminar evento">
                       <Trash2 className="size-4" />
                     </Button>

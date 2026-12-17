@@ -57,6 +57,8 @@ interface CrmContextValue {
   suspendido: boolean;
   /** El pago no está activo: se puede leer, pero no escribir. */
   soloLectura: boolean;
+  /** Igual que las reglas: solo con espacio y pago activo se pueden crear o cambiar datos. */
+  puedeEscribir: boolean;
   error: string | null;
   /** Rol de la persona en su espacio, o `null` si no lo tiene. */
   miRol: RolMiembro | null;
@@ -155,6 +157,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   const sinEspacio = espacioId === null || (!!espacioId && espacio === null);
   const suspendido = espacio?.estadoPago === "suspendido";
   const soloLectura = !!espacio && espacio.estadoPago !== "activo" && !suspendido;
+  const puedeEscribir = espacio?.estadoPago === "activo";
   const cargando =
     !sinAcceso && !sinEspacio && (espacioId === undefined || espacio === undefined || !datosListos);
 
@@ -199,6 +202,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
         sinAcceso,
         suspendido,
         soloLectura,
+        puedeEscribir,
         error,
         miRol,
         acciones,

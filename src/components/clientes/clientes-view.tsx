@@ -45,7 +45,7 @@ const formatoFecha = (iso: string | null | undefined) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("es-ES", { dateStyle: "medium" }) : "Sin definir";
 
 export function ClientesView() {
-  const { datos, cargando, acciones } = useCrm();
+  const { datos, cargando, acciones, puedeEscribir } = useCrm();
   const { usuario } = useAuth();
   const [clienteId, setClienteId] = useState<string | null>(null);
   const [proyectoId, setProyectoId] = useState<string | null>(null);
@@ -109,7 +109,7 @@ export function ClientesView() {
             Cada cliente tiene sus proyectos, y cada proyecto tiene sus comentarios.
           </p>
         </div>
-        <NuevoClienteDialog onCrear={crearCliente} />
+        {puedeEscribir && <NuevoClienteDialog onCrear={crearCliente} />}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
@@ -178,9 +178,11 @@ export function ClientesView() {
                       )}
                     </CardDescription>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => void borrarCliente()} aria-label="Eliminar cliente">
-                    <Trash2 className="size-4" /> Eliminar
-                  </Button>
+                  {puedeEscribir && (
+                    <Button variant="ghost" size="sm" onClick={() => void borrarCliente()} aria-label="Eliminar cliente">
+                      <Trash2 className="size-4" /> Eliminar
+                    </Button>
+                  )}
                 </CardHeader>
               </Card>
 
@@ -189,7 +191,7 @@ export function ClientesView() {
                   <CardTitle className="flex items-center gap-2 text-base">
                     <FolderKanban className="size-4" /> Proyectos ({proyectosDelCliente.length})
                   </CardTitle>
-                  <NuevoProyectoDialog clienteId={cliente.id} onCrear={crearProyecto} />
+                  {puedeEscribir && <NuevoProyectoDialog clienteId={cliente.id} onCrear={crearProyecto} />}
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {proyectosDelCliente.length === 0 && (
@@ -234,6 +236,7 @@ export function ClientesView() {
                     <div className="flex shrink-0 items-center gap-2">
                       <select
                         aria-label="Estado del proyecto"
+                        disabled={!puedeEscribir}
                         value={proyecto.estado}
                         onChange={(e) =>
                           acciones
@@ -248,9 +251,11 @@ export function ClientesView() {
                           </option>
                         ))}
                       </select>
-                      <Button variant="ghost" size="sm" onClick={() => void borrarProyecto()} aria-label="Eliminar proyecto">
-                        <Trash2 className="size-4" />
-                      </Button>
+                      {puedeEscribir && (
+                        <Button variant="ghost" size="sm" onClick={() => void borrarProyecto()} aria-label="Eliminar proyecto">
+                          <Trash2 className="size-4" />
+                        </Button>
+                      )}
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-6">
@@ -287,7 +292,7 @@ export function ClientesView() {
 }
 
 function ComentariosProyecto({ proyectoId, autor }: { proyectoId: string; autor: string }) {
-  const { datos, acciones } = useCrm();
+  const { datos, acciones, puedeEscribir } = useCrm();
   const [texto, setTexto] = useState("");
   const comentarios = datos.comentarios.filter((c) => c.proyectoId === proyectoId);
 
@@ -322,32 +327,36 @@ function ComentariosProyecto({ proyectoId, autor }: { proyectoId: string; autor:
               <span className="truncate">
                 {c.autor} · {fecha(c.creadoEn)}
               </span>
-              <Button variant="ghost" size="icon" className="size-7" onClick={() => borrar(c.id)} aria-label="Eliminar comentario">
-                <Trash2 className="size-3.5" />
-              </Button>
+              {puedeEscribir && (
+                <Button variant="ghost" size="icon" className="size-7" onClick={() => borrar(c.id)} aria-label="Eliminar comentario">
+                  <Trash2 className="size-3.5" />
+                </Button>
+              )}
             </div>
             <p className="whitespace-pre-wrap text-sm">{c.texto}</p>
           </li>
         ))}
       </ul>
 
-      <form onSubmit={enviar} className="space-y-2">
-        <Label htmlFor="nuevo-comentario" className="sr-only">
-          Nuevo comentario
-        </Label>
-        <Textarea
-          id="nuevo-comentario"
-          placeholder="Escribe un comentario..."
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          rows={3}
-        />
-        <div className="flex justify-end">
-          <Button type="submit" size="sm" disabled={!texto.trim()}>
-            Añadir comentario
-          </Button>
-        </div>
-      </form>
+      {puedeEscribir && (
+        <form onSubmit={enviar} className="space-y-2">
+          <Label htmlFor="nuevo-comentario" className="sr-only">
+            Nuevo comentario
+          </Label>
+          <Textarea
+            id="nuevo-comentario"
+            placeholder="Escribe un comentario..."
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            rows={3}
+          />
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" disabled={!texto.trim()}>
+              Añadir comentario
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
@@ -377,7 +386,7 @@ function NuevoClienteDialog({ onCrear }: { onCrear: (campos: CamposCliente) => v
         <form onSubmit={enviar} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Nuevo cliente</DialogTitle>
-            <DialogDescription>Los datos se guardan solo en este navegador.</DialogDescription>
+            <DialogDescription>Los datos son compartidos con tu equipo.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <Label htmlFor="cliente-nombre">Nombre *</Label>

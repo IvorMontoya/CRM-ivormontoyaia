@@ -29,7 +29,7 @@ const avisarFallo = () => toast.error("No se pudo guardar. Revisa la conexión e
 const nombreCorto = (email: string) => email.split("@")[0] || email;
 
 export function LeadsView() {
-  const { datos, acciones } = useCrm();
+  const { datos, acciones, puedeEscribir } = useCrm();
 
   const totalPorEtapa = (etapa: EtapaLead) =>
     datos.leads.filter((l) => l.etapa === etapa).reduce((suma, l) => suma + (l.valorEstimado ?? 0), 0);
@@ -71,7 +71,7 @@ export function LeadsView() {
             Oportunidades desde el primer contacto hasta el cierre. Cambia el lead de etapa según avance.
           </p>
         </div>
-        <NuevoLeadDialog />
+        {puedeEscribir && <NuevoLeadDialog />}
       </div>
 
       {datos.leads.length === 0 && (
@@ -119,6 +119,7 @@ export function LeadsView() {
 
                     <select
                       aria-label={`Etapa de ${lead.nombreContacto}`}
+                      disabled={!puedeEscribir}
                       value={lead.etapa}
                       onChange={(e) => void cambiarEtapa(lead, e.target.value as EtapaLead)}
                       className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -135,16 +136,18 @@ export function LeadsView() {
                         <Badge variant="outline" className="gap-1">
                           <CheckCircle2 className="size-3" /> Cliente creado
                         </Badge>
-                      ) : lead.etapa === "ganado" ? (
+                      ) : lead.etapa === "ganado" && puedeEscribir ? (
                         <Button size="sm" variant="outline" onClick={() => void convertir(lead)}>
                           Crear cliente
                         </Button>
                       ) : (
                         <span />
                       )}
-                      <Button variant="ghost" size="icon" className="size-8" onClick={() => void eliminar(lead)} aria-label="Eliminar lead">
-                        <Trash2 className="size-4" />
-                      </Button>
+                      {puedeEscribir && (
+                        <Button variant="ghost" size="icon" className="size-8" onClick={() => void eliminar(lead)} aria-label="Eliminar lead">
+                          <Trash2 className="size-4" />
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
