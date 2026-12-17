@@ -120,6 +120,7 @@ Los módulos aprobados pero no implementados están en `planning/`.
 | 2026-12-16 | Leads, Equipo, Mi perfil, recuperación de contraseña y fondo de la landing y del acceso | Aprobación del responsable |
 | 2026-12-16 | Borrado de datos de la fase anterior y de la agencia, conservando el admin | Decisión del responsable: empezar de cero |
 | 2026-12-17 | Aprobada la sección 9: espacios aislados por cliente, plataforma con rol aparte y alta por invitación | Decisión del responsable |
+| 2026-12-17 | Baja de espacios en dos fases (suspensión, exportación y borrado) solo por la plataforma | Decisión del responsable |
 
 ## 9. Espacios aislados por cliente (aprobado, pendiente de implementar)
 
@@ -157,7 +158,7 @@ plataforma/{email}                          { rol: 'admin', creadoEn }   (solo e
 
 - **Miembro de un espacio:** sesión iniciada, email verificado y documento `espacios/{id}/miembros/{email}`. Solo puede leer y escribir dentro de ese espacio.
 - **Dueño:** igual que un miembro, más gestionar el equipo de su espacio (invitar y quitar miembros).
-- **Plataforma:** puede crear espacios, cambiar su `estadoPago` y leer el documento `espacios/{id}`. No puede leer ni escribir subcolecciones de ningún espacio.
+- **Plataforma:** puede crear espacios, cambiar su `estadoPago`, leer el documento `espacios/{id}` y borrarlo solo si está suspendido (baja en dos fases, ver 9.7). No puede leer ni escribir subcolecciones de ningún espacio.
 - **Estado de pago:**
   - `activo`: lectura y escritura.
   - `pendiente` y `impagado`: solo lectura.
@@ -200,7 +201,7 @@ La alternativa es crear cuentas con Admin SDK en una Cloud Function. Es más có
 2. **Un espacio por usuario** en la primera fase. Varios espacios por persona se estudia después.
 3. **Alta por invitación** en lugar de Admin SDK, para no requerir Blaze al empezar.
 4. **Estados de pago** y su efecto (`pendiente` e `impagado` en solo lectura, `suspendido` sin acceso). El estado se cambia a mano hasta que haya pagos automáticos.
-5. **Sin borrado de espacios** en la primera fase. Solo suspensión. Borrar un espacio exige un procedimiento con recuento y confirmación.
+5. **Baja en dos fases** (decisión del responsable, 2026-12-17): solo la plataforma da de alta y de baja espacios. Primero se **suspende** el espacio (sus miembros pierden el acceso al momento y los datos se conservan). Después se **exporta** su contenido y, con confirmación explícita y recuento previo (AGENTS §2), se **borran** las subcolecciones y el documento. Las reglas solo permiten borrar el documento de un espacio suspendido. El borrado de subcolecciones lo hace el responsable con la herramienta de Firebase y sus credenciales, sin Cloud Functions. El plazo de conservación queda pendiente de revisión legal.
 6. **Migración** de `agencia/principal` y `miembros/` a `espacios/principal`, con confirmación previa.
 7. **Nombres:** "Espacio" y "Equipo", con roles `dueno` y `miembro`. Se evita "agentes" para no confundirlo con agentes de IA.
 8. **Pantalla de plataforma** limitada a nombre, responsable, fecha de alta y estado de pago.

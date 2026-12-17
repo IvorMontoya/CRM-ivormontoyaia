@@ -205,7 +205,9 @@ service cloud.firestore {
       allow create: if esPlataforma() && espacioValido(request.resource.data);
       allow update: if esPlataforma() && espacioValido(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estadoPago']);
-      allow delete: if false;
+      // Baja en dos fases: primero se suspende; solo un espacio suspendido se puede borrar.
+      // Las subcolecciones se borran antes con el procedimiento de AGENTS §2 (recuento y confirmación).
+      allow delete: if esPlataforma() && resource.data.estadoPago == 'suspendido';
     }
 
     // Equipo de cada espacio. Alta solo por invitación aceptada; el dueño gestiona bajas y roles.

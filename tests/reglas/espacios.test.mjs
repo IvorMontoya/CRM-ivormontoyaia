@@ -177,8 +177,20 @@ describe('plataforma', () => {
     await assertFails(updateDoc(doc(como(PLATAFORMA), 'espacios/A'), { nombre: 'Otro nombre' }));
   });
 
-  it('no borra espacios', async () => {
+  it('no borra un espacio activo', async () => {
     await assertFails(deleteDoc(doc(como(PLATAFORMA), 'espacios/A')));
+  });
+
+  it('no borra un espacio impagado: primero hay que suspenderlo', async () => {
+    await assertFails(deleteDoc(doc(como(PLATAFORMA), 'espacios/C')));
+  });
+
+  it('borra un espacio suspendido', async () => {
+    await assertSucceeds(deleteDoc(doc(como(PLATAFORMA), 'espacios/D')));
+  });
+
+  it('un dueño no borra su propio espacio, aunque esté suspendido', async () => {
+    await assertFails(deleteDoc(doc(como(MIEMBRO_D), 'espacios/D')));
   });
 
   it('un usuario normal no da de alta espacios', async () => {
