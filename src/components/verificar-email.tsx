@@ -49,7 +49,7 @@ export function VerificarEmail() {
           </div>
           <CardTitle>Verifica tu email</CardTitle>
           <CardDescription>
-            Para entrar en la agencia necesitas confirmar tu dirección{" "}
+            Para entrar en tu espacio necesitas confirmar tu dirección{" "}
             <span className="font-medium text-foreground">{usuario?.email}</span>. Abre el enlace que te enviamos y
             pulsa &quot;Ya lo he verificado&quot;.
           </CardDescription>

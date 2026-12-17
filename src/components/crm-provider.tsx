@@ -10,7 +10,6 @@ import {
   type CamposLead,
   type CamposProyecto,
   type DatosCrm,
-  type DatosLocales,
   type Espacio,
   type EstadoProyecto,
   type EtapaLead,
@@ -28,10 +27,6 @@ export interface AccionesCrm {
   eliminarProyecto: (proyectoId: string) => Promise<void>;
   crearComentario: (proyectoId: string, texto: string, autor: string) => Promise<void>;
   eliminarComentario: (comentarioId: string) => Promise<void>;
-  importarLocales: (
-    locales: DatosLocales,
-    autor: string,
-  ) => Promise<{ clientes: number; proyectos: number; comentarios: number }>;
   crearLead: (campos: CamposLead) => Promise<void>;
   actualizarLead: (leadId: string, campos: CamposLead) => Promise<void>;
   cambiarEtapaLead: (leadId: string, etapa: EtapaLead) => Promise<void>;
@@ -180,7 +175,6 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     eliminarProyecto: (proyectoId) => repo.eliminarProyecto(espacioSeguro(), datos, proyectoId),
     crearComentario: (proyectoId, texto, autor) => repo.crearComentario(espacioSeguro(), proyectoId, texto, autor),
     eliminarComentario: (comentarioId) => repo.eliminarComentario(espacioSeguro(), comentarioId),
-    importarLocales: (locales, autor) => repo.importarDatosLocales(espacioSeguro(), locales, autor),
     crearLead: (campos) => repo.crearLead(espacioSeguro(), campos),
     actualizarLead: (leadId, campos) => repo.actualizarLead(espacioSeguro(), leadId, campos),
     cambiarEtapaLead: (leadId, etapa) => repo.cambiarEtapaLead(espacioSeguro(), leadId, etapa),

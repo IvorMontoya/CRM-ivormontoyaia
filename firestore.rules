@@ -1,12 +1,11 @@
 rules_version = '2';
 
-// Reglas de producción. Transición (paso 6-7): conviven el modelo anterior (agencia/principal) y el
-// multiespacio aprobado (ver docs/ARQUITECTURA.md, sección 9). El modelo anterior se retira en el paso 8.
+// Reglas de producción del modelo multiespacio aprobado (ver docs/ARQUITECTURA.md, sección 9).
 //
 // Modelo:
 //   espacios/{espacioId}                         { nombre, responsableEmail, creadoEn, estadoPago }
 //   espacios/{espacioId}/miembros/{email}        { rol: 'dueno' | 'miembro', creadoEn, nombre? }
-//   espacios/{espacioId}/clientes/{id}           (igual que la agencia actual)
+//   espacios/{espacioId}/clientes/{id}
 //   espacios/{espacioId}/clientes/{id}/enlaces|entregables|notas/{id}
 //   espacios/{espacioId}/proyectos|comentarios|leads|eventos/{id}
 //   invitaciones/{espacioId}__{email}            { espacioId, email, rol, creadoPor, creadoEn }
@@ -82,26 +81,6 @@ service cloud.firestore {
         && datos.estadoPago in ['activo', 'pendiente', 'impagado', 'suspendido'];
     }
 
-    // ---- Transición: modelo anterior (agencia única). Se retira en el paso 8. ----
-    function miembro() {
-      return emailVerificado()
-        && exists(/databases/$(database)/documents/miembros/$(request.auth.token.email));
-    }
-
-    function admin() {
-      return miembro()
-        && get(/databases/$(database)/documents/miembros/$(request.auth.token.email)).data.rol == 'admin';
-    }
-
-    function miembroLegadoValido(datos) {
-      return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
-        && datos.keys().hasAll(['rol', 'creadoEn'])
-        && datos.rol in ['admin', 'miembro']
-        && fecha(datos.creadoEn)
-        && (!('nombre' in datos) || texto(datos.nombre, 120));
-    }
-
-    // ---- Modelo multiespacio ----
     function miembroEspacioValido(datos) {
       return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
         && datos.keys().hasAll(['rol', 'creadoEn'])
@@ -334,67 +313,6 @@ service cloud.firestore {
       allow read: if puedeLeer(espacioId);
       allow create, update: if puedeEscribir(espacioId) && leadValido(request.resource.data);
       allow delete: if puedeEscribir(espacioId);
-    }
-
-    // ---- Transición: agencia única (modelo anterior). Se retira en el paso 8. ----
-    match /agencia/principal/clientes/{clienteId} {
-      allow read, delete: if miembro();
-      allow create, update: if miembro() && clienteValido(request.resource.data);
-    }
-
-    match /agencia/principal/clientes/{clienteId}/enlaces/{id} {
-      allow read, delete: if miembro();
-      allow create, update: if miembro() && enlaceValido(request.resource.data);
-    }
-
-    match /agencia/principal/clientes/{clienteId}/entregables/{id} {
-      allow read, delete: if miembro();
-      allow create, update: if miembro() && entregableValido(request.resource.data);
-    }
-
-    match /agencia/principal/clientes/{clienteId}/notas/{id} {
-      allow read: if miembro();
-      allow create: if miembro() && notaValida(request.resource.data)
-        && request.resource.data.autor == request.auth.token.email;
-      allow update: if miembro() && notaValida(request.resource.data)
-        && request.resource.data.autor == resource.data.autor;
-      allow delete: if miembro() && (resource.data.autor == request.auth.token.email || admin());
-    }
-
-    match /agencia/principal/eventos/{id} {
-      allow read: if miembro();
-      allow create: if miembro() && eventoValido(request.resource.data)
-        && request.resource.data.creadoPor == request.auth.token.email;
-      allow update: if miembro() && eventoValido(request.resource.data)
-        && request.resource.data.creadoPor == resource.data.creadoPor;
-      allow delete: if miembro() && (resource.data.creadoPor == request.auth.token.email || admin());
-    }
-
-    match /agencia/principal/proyectos/{id} {
-      allow read, delete: if miembro();
-      allow create, update: if miembro() && proyectoValido(request.resource.data);
-    }
-
-    match /agencia/principal/comentarios/{id} {
-      allow read, delete: if miembro();
-      allow create, update: if miembro() && comentarioValido(request.resource.data);
-    }
-
-    match /agencia/principal/leads/{id} {
-      allow read, delete: if miembro();
-      allow create, update: if miembro() && leadValido(request.resource.data);
-    }
-
-    // Miembros del modelo anterior: solo los admins los gestionan.
-    match /miembros/{email} {
-      allow read: if miembro();
-      allow create, update: if admin() && miembroLegadoValido(request.resource.data);
-      allow delete: if admin();
-    }
-
-    // Datos antiguos (una sola vez, para la migración): solo lectura para su propietario.
-    match /usuarios/{uid}/{documento=**} {
-      allow read: if autenticado() && request.auth.uid == uid;
     }
 
     // Todo lo no listado queda denegado.

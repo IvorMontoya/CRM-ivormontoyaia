@@ -1,4 +1,4 @@
-import {
+﻿import {
   addDoc,
   collection,
   deleteDoc,
@@ -24,7 +24,6 @@ import type {
   Cliente,
   Comentario,
   DatosCrm,
-  DatosLocales,
   CamposEvento,
   Enlace,
   Entregable,
@@ -594,93 +593,4 @@ function limpiarLead(campos: CamposLead, creadoEn: string | undefined) {
   if (campos.clienteId) datos.clienteId = recortar(campos.clienteId, LIMITES.clienteId);
   if (creadoEn) datos.creadoEn = creadoEn;
   return datos;
-}
-
-// ---------------------------------------------------------------------------
-// Importación desde el navegador y migración desde la versión anterior
-// ---------------------------------------------------------------------------
-
-/** Copia los datos guardados en el navegador (versión anterior). Genera ids nuevos y reenlaza. */
-export async function importarDatosLocales(
-  espacioId: string,
-  locales: DatosLocales,
-  autorDeComentarios: string,
-): Promise<{ clientes: number; proyectos: number; comentarios: number }> {
-  const operaciones: Operacion[] = [];
-  const idClientes = new Map<string, string>();
-  const idProyectos = new Map<string, string>();
-
-  for (const c of locales.clientes) {
-    const ref = doc(coleccion(espacioId, "clientes"));
-    idClientes.set(c.id, ref.id);
-    operaciones.push((lote) =>
-      lote.set(ref, {
-        nombre: recortar(c.nombre, LIMITES.nombre) || "Sin nombre",
-        empresa: recortar(c.empresa, LIMITES.empresa),
-        email: recortar(c.email, LIMITES.email),
-        creadoEn: c.creadoEn || ahora(),
-      }),
-    );
-  }
-
-  let proyectos = 0;
-  for (const p of locales.proyectos) {
-    const clienteNuevo = idClientes.get(p.clienteId);
-    if (!clienteNuevo) continue;
-    const ref = doc(coleccion(espacioId, "proyectos"));
-    idProyectos.set(p.id, ref.id);
-    proyectos++;
-    operaciones.push((lote) =>
-      lote.set(ref, {
-        clienteId: clienteNuevo,
-        nombre: recortar(p.nombre, LIMITES.nombre) || "Sin nombre",
-        descripcion: recortar(p.descripcion, LIMITES.descripcion),
-        estado: estadoValido(p.estado),
-        creadoEn: p.creadoEn || ahora(),
-      }),
-    );
-  }
-
-  let comentarios = 0;
-  for (const c of locales.comentarios) {
-    const proyectoNuevo = idProyectos.get(c.proyectoId);
-    const texto = recortar(c.texto, LIMITES.texto);
-    if (!proyectoNuevo || !texto) continue;
-    comentarios++;
-    operaciones.push((lote) =>
-      lote.set(doc(coleccion(espacioId, "comentarios")), {
-        proyectoId: proyectoNuevo,
-        texto,
-        autor: autorDeComentarios,
-        creadoEn: c.creadoEn || ahora(),
-      }),
-    );
-  }
-
-  await escribirPorLotes(operaciones);
-  return { clientes: idClientes.size, proyectos, comentarios };
-}
-
-/**
- * Copia los datos de la versión anterior (`usuarios/{uid}`) al espacio indicado.
- * Mantiene los mismos ids, así que repetirla no duplica nada.
- */
-export async function migrarDesdeUsuario(espacioId: string, uid: string): Promise<{ clientes: number; proyectos: number; comentarios: number }> {
-  const leer = (nombre: "clientes" | "proyectos" | "comentarios") =>
-    getDocs(collection(raiz(), "usuarios", uid, nombre)).then((snap) => snap.docs);
-
-  const [clientes, proyectos, comentarios] = await Promise.all([
-    leer("clientes"),
-    leer("proyectos"),
-    leer("comentarios"),
-  ]);
-
-  const operaciones: Operacion[] = [
-    ...clientes.map((d) => (lote: WriteBatch) => lote.set(referencia(espacioId, "clientes", d.id), d.data())),
-    ...proyectos.map((d) => (lote: WriteBatch) => lote.set(referencia(espacioId, "proyectos", d.id), d.data())),
-    ...comentarios.map((d) => (lote: WriteBatch) => lote.set(referencia(espacioId, "comentarios", d.id), d.data())),
-  ];
-
-  await escribirPorLotes(operaciones);
-  return { clientes: clientes.length, proyectos: proyectos.length, comentarios: comentarios.length };
 }

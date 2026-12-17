@@ -227,7 +227,7 @@ function NuevoLeadDialog() {
         <form onSubmit={enviar} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Nuevo lead</DialogTitle>
-            <DialogDescription>Lo verá todo el equipo de la agencia.</DialogDescription>
+            <DialogDescription>Lo verá todo el equipo del espacio.</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2">

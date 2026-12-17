@@ -76,7 +76,7 @@ function ResumenCliente({ clienteId, resumenInicial }: { clienteId: string; resu
         onChange={(e) => setResumen(e.target.value)}
         rows={4}
         maxLength={3000}
-        placeholder="Qué hace la agencia para este cliente, acuerdos generales, contexto..."
+        placeholder="Qué hace tu equipo para este cliente, acuerdos generales, contexto..."
       />
       <div className="flex justify-end">
         <Button size="sm" onClick={() => void guardar()} disabled={guardando}>

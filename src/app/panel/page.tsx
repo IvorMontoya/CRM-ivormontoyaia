@@ -20,7 +20,7 @@ export default function InicioPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Inicio</h1>
-        <p className="text-sm text-muted-foreground">Resumen de tu agencia.</p>
+        <p className="text-sm text-muted-foreground">Resumen de tu espacio de trabajo.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">

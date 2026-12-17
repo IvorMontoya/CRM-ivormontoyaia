@@ -1,6 +1,6 @@
 # Arquitectura del CRM
 
-> **Estado (diciembre 2026):** primera versión publicada en https://crm-ivormontoyaia.web.app. La agencia trabaja con datos compartidos. Las funcionalidades pendientes se aprueban antes de desarrollarse (ver [planning/14-priorizacion.md](../planning/14-priorizacion.md)).
+> **Estado (diciembre 2026):** primera versión publicada en https://crm-ivormontoyaia.web.app. Cada espacio de trabajo tiene sus datos compartidos (modelo multiespacio, sección 9). Las funcionalidades pendientes se aprueban antes de desarrollarse (ver [planning/14-priorizacion.md](../planning/14-priorizacion.md)).
 
 ## 1. Principios
 
@@ -14,21 +14,24 @@
 | Servicio | Uso | Estado |
 |---|---|---|
 | Firebase Authentication | Inicio de sesión con email y contraseña, verificación de email y recuperación de contraseña. Las cuentas las crea el admin desde la consola | En uso |
-| Cloud Firestore | Datos compartidos de la agencia y lista de miembros | En uso |
+| Cloud Firestore | Datos de cada espacio (`espacios/{id}`) y su equipo | En uso |
 | Firebase Hosting | Publicación de la versión estática (`out/`) | En uso |
-| Firestore Security Rules | Control de acceso a los datos (`firestore.rules`) | En uso. Pendiente de pruebas automáticas con el emulador |
+| Firestore Security Rules | Control de acceso a los datos (`firestore.rules`) | En uso. Pruebas automáticas con el emulador: `npm run test:reglas` |
 | Cloud Functions | Recordatorios automáticos, emails y cálculos de servidor | Pendiente. Requiere plan Blaze |
 | Firebase Storage | Documentos, adjuntos y entregables | Pendiente. Se activa cuando un módulo lo necesite |
 
 ## 3. Modelo de datos
 
-### Datos compartidos de la agencia
+### Datos de cada espacio
+
+Todo lo siguiente vive dentro de `espacios/{espacioId}/`. El espacio de la agencia del responsable se llama `principal`.
 
 ```
-agencia/principal/clientes/{id}     { nombre, empresa, email, creadoEn }
-agencia/principal/proyectos/{id}    { clienteId, nombre, descripcion, estado, creadoEn, presupuesto?, fechaInicio?, fechaFin? }
-agencia/principal/comentarios/{id}  { proyectoId, texto, autor, creadoEn }
-agencia/principal/leads/{id}        { nombreContacto, empresa, email, telefono, origen, valorEstimado, responsable, etapa, notas, clienteId?, creadoEn, actualizadoEn }
+clientes/{id}     { nombre, empresa, email, creadoEn }
+proyectos/{id}    { clienteId, nombre, descripcion, estado, creadoEn, presupuesto?, fechaInicio?, fechaFin? }
+comentarios/{id}  { proyectoId, texto, autor, creadoEn }
+leads/{id}        { nombreContacto, empresa, email, telefono, origen, valorEstimado, responsable, etapa, notas, clienteId?, creadoEn, actualizadoEn }
+eventos/{id}      { titulo, fecha, hora?, tipo, clienteId?, proyectoId?, notas?, creadoPor, creadoEn, ... }
 ```
 
 - `etapa` de los leads: `nuevo`, `contactado`, `calificado`, `propuesta`, `negociacion`, `ganado`, `perdido`.
@@ -36,35 +39,39 @@ agencia/principal/leads/{id}        { nombreContacto, empresa, email, telefono, 
 - Ficha de entrega de cada cliente (subcolecciones del cliente, cargadas solo al abrir su ficha):
 
 ```
-agencia/principal/clientes/{id}/enlaces/{id}      { nombre, url, creadoEn }        url: solo http(s)
-agencia/principal/clientes/{id}/entregables/{id}  { texto, hecho, proyectoId?, creadoEn }
-agencia/principal/clientes/{id}/notas/{id}        { tipo: 'nota'|'solicitud', texto, autor, hecha?, proyectoId?, creadoEn }
+clientes/{id}/enlaces/{id}      { nombre, url, creadoEn }        url: solo http(s)
+clientes/{id}/entregables/{id}  { texto, hecho, proyectoId?, creadoEn }
+clientes/{id}/notas/{id}        { tipo: 'nota'|'solicitud', texto, autor, hecha?, proyectoId?, creadoEn }
 ```
 
 - El `resumen` del cliente es un campo opcional del documento del cliente.
 - Las **contraseñas no se guardan** en la ficha. Están pendientes de decidir cómo se almacenan (ver pendientes).
 - El `autor` de un comentario debe coincidir con el email del usuario autenticado. Las reglas lo comprueban.
 
-### Miembros y roles
+### Equipo de cada espacio
 
 ```
-miembros/{email}   { rol: 'admin' | 'miembro', creadoEn, nombre? }
+espacios/{espacioId}/miembros/{email}   { rol: 'dueno' | 'miembro', creadoEn, nombre? }
+invitaciones/{espacioId}__{email}       { espacioId, email, rol, creadoPor, creadoEn }
+espacioDeUsuario/{email}                { espacioId, creadoEn }
+plataforma/{email}                      { rol: 'admin', creadoEn }
 ```
 
 - El id del documento es el email en minúsculas.
-- `admin`: gestiona los miembros (pestaña Equipo) y puede copiar datos antiguos.
-- `miembro`: trabaja con leads, clientes, proyectos y comentarios. No ve Equipo.
-- El primer admin se crea a mano en la consola de Firebase, porque las reglas exigen ser admin para añadir miembros.
+- `dueno`: gestiona el equipo de su espacio (invita y quita miembros).
+- `miembro`: trabaja con los datos del espacio. No gestiona el equipo.
+- Cada persona tiene un solo espacio (`espacioDeUsuario`).
+- `plataforma/{email}` lo crea el responsable a mano en la consola. La app no lo escribe.
 
 ### Datos de la versión anterior
 
-- `usuarios/{uid}/...` contenía los datos de la fase anterior. Se borraron en diciembre de 2026 a petición del responsable.
-- La regla de lectura para `usuarios/{uid}` sigue en `firestore.rules` para la copia antigua. Si ya no se necesita, se puede retirar.
+- Retirados en el paso 8 (2026-12-17). Las reglas de `agencia/principal`, de `miembros/` global y de `usuarios/{uid}` ya no existen: nadie puede leerlos.
+- El documento de `miembros/` del admin se conserva en la base de datos, sin uso.
 
 ## 4. Reglas de acceso
 
-- Para leer o escribir en la agencia hace falta: sesión iniciada, **email verificado** (`request.auth.token.email_verified == true`) y un documento en `miembros/{email}`.
-- Solo los admins pueden crear, modificar o borrar miembros.
+- Para leer o escribir en un espacio hace falta: sesión iniciada, **email verificado** (`request.auth.token.email_verified == true`) y un documento en `espacios/{espacioId}/miembros/{email}`. Escribir exige además `estadoPago: 'activo'`.
+- Solo el dueño de un espacio invita y da de baja miembros, y no invita a otros dueños. La plataforma da de alta espacios y cambia su estado de pago; solo puede borrar un espacio ya suspendido (sección 9).
 - Todo lo que no esté listado en `firestore.rules` queda denegado.
 - El control de rutas del panel en el navegador es solo comodidad. La seguridad real está en las reglas.
 
@@ -78,7 +85,9 @@ miembros/{email}   { rol: 'admin' | 'miembro', creadoEn, nombre? }
 | Inicio | `/panel/` | Resumen de clientes, proyectos activos y comentarios |
 | Leads | `/panel/leads/` | Tablero por etapas de negociación y conversión en cliente |
 | Clientes | `/panel/clientes/` | Clientes → ficha de entrega (resumen, enlaces, entregables y notas/solicitudes) → proyectos (presupuesto y fechas) → comentarios |
-| Equipo | `/panel/equipo/` | Alta y baja de miembros (solo admin) |
+| Calendario | `/panel/calendario/` | Reuniones, entregas y vencimientos del espacio, con exportación `.ics` |
+| Equipo | `/panel/equipo/` | Invitaciones y bajas de miembros (solo dueño) |
+| Plataforma | `/plataforma/` | Alta de espacios y estado de pago (solo la plataforma) |
 | Mi perfil | `/panel/perfil/` | Nombre, cambio de email y de contraseña |
 
 Los módulos aprobados pero no implementados están en `planning/`.
@@ -87,25 +96,29 @@ Los módulos aprobados pero no implementados están en `planning/`.
 
 | Tema | Decisión | Motivo |
 |---|---|---|
-| Alcance | CRM para **una sola agencia** con varios miembros | Decisión del responsable |
+| Alcance | CRM para **una sola agencia** con varios miembros (superada por la sección 9: espacios aislados) | Decisión del responsable |
 | Idioma | **Español** en interfaz, documentación y nombres de dominio (`clientes`, `leads`); términos técnicos en inglés cuando son estándar | Decisión del responsable |
 | Frontend | **Next.js 16 (App Router) con React y TypeScript, en exportación estática** (`output: "export"`), con Tailwind CSS v4 y shadcn/ui (Base UI) | Sustituye a Vite. Sin funciones de servidor, se despliega en Hosting sin plan Blaze |
-| Datos y acceso | **Firebase Authentication + Cloud Firestore**, datos compartidos por agencia, miembros por email | Permite que el equipo trabaje sobre los mismos datos |
+| Datos y acceso | **Firebase Authentication + Cloud Firestore**, datos compartidos por espacio, miembros por email | Permite que el equipo trabaje sobre los mismos datos |
 | Alta de usuarios | Sin registro público. El admin crea la cuenta en la consola y la añade en Equipo | Decisión del responsable: no hay registro abierto |
-| Verificación de email | Obligatoria para entrar en la agencia | Decisión del responsable |
+| Verificación de email | Obligatoria para entrar en el espacio | Decisión del responsable |
 | Facturación | **Dentro del CRM.** Fase 1: facturas desde horas, retainers e hitos con numeración correlativa, impuestos y PDF. Fase 2: cobro con un proveedor de pagos | Decisión del responsable |
 | Medición de tokens (fase 3) | Registro en código propio por cada llamada a un modelo, con tabla de precios y conciliación mensual | Las soluciones las construye la agencia |
 | Licencia | **AGPL-3.0** (archivo `LICENSE`) | Código público que no puede usarse como servicio cerrado sin compartir las mejoras |
 
 ## 7. Pendientes
 
-- [x] Pruebas automáticas de las reglas con el emulador de Firestore: `npm run test:reglas` (41 pruebas de aislamiento, pagos, invitaciones y permisos, sobre `tests/reglas/firestore.espacios.rules`). Las reglas de producción (`firestore.rules`) aún no tienen pruebas: se cubren al pasar al modelo multiespacio (paso 7). Requiere Java 21.
+- [x] Pruebas automáticas de las reglas con el emulador de Firestore: `npm run test:reglas` (54 pruebas de aislamiento, pagos, invitaciones, plataforma y contenido, sobre `firestore.rules`). Requiere Java 21.
 - [ ] Las pruebas usan `firebase-tools@14`: la versión 16 exige Java 25 para el emulador. Revisar al actualizar Java.
 - [ ] Revisión fiscal de la facturación con un asesor del país de la agencia.
 - [ ] Cloud Functions para recordatorios y emails automáticos (requiere plan Blaze).
 - [ ] Firebase Storage para adjuntos (cuando se apruebe el módulo que lo necesite).
-- [ ] Retirar los avisos de importación y de copia de datos antiguos de la interfaz.
-- [ ] Retirar la regla de lectura de `usuarios/{uid}` cuando ya no se necesite.
+- [x] Retirar los avisos de importación y de copia de datos antiguos de la interfaz (paso 8, 2026-12-17).
+- [x] Retirar la regla de lectura de `usuarios/{uid}` (paso 8, 2026-12-17).
+- [ ] Decidir si un dueño puede darse de baja cuando es el último dueño de su espacio. Hoy la regla lo permite.
+- [ ] Ocultar los botones de escritura cuando el espacio está en solo lectura. Hoy aparecen y, al pulsarlos, Firestore muestra un aviso.
+- [ ] Enlace a `/plataforma/` en el menú, solo para la plataforma. Hoy solo se abre escribiendo la ruta.
+- [ ] Revisión legal del plazo de conservación de los espacios suspendidos (sección 9.7).
 - [ ] Revisar la entrega de emails de verificación y recuperación (algunos llegan a spam).
 - [ ] Decidir si el cambio de email de un miembro requiere que el admin lo vuelva a añadir en Equipo (hoy pierde el acceso hasta entonces).
 
@@ -121,13 +134,16 @@ Los módulos aprobados pero no implementados están en `planning/`.
 | 2026-12-16 | Borrado de datos de la fase anterior y de la agencia, conservando el admin | Decisión del responsable: empezar de cero |
 | 2026-12-17 | Aprobada la sección 9: espacios aislados por cliente, plataforma con rol aparte y alta por invitación | Decisión del responsable |
 | 2026-12-17 | Baja de espacios en dos fases (suspensión, exportación y borrado) solo por la plataforma | Decisión del responsable |
+| 2026-12-17 | Datos de `agencia/principal` copiados a `espacios/principal` con los mismos ids, y reglas de transición desplegadas | Aprobación del responsable (paso 6) |
+| 2026-12-17 | Borrados los 8 documentos de `agencia/principal`, tras recuento y confirmación explícita. `miembros/` no se tocó | Aprobación del responsable (paso 6) |
+| 2026-12-17 | Retirado el modelo anterior: reglas de `agencia/principal`, `miembros/` y `usuarios/`, avisos de importación, funciones de migración y textos «agencia» | Aprobación del responsable (paso 8) |
 
-## 9. Espacios aislados por cliente (aprobado, pendiente de implementar)
+## 9. Espacios aislados por cliente (aprobado e implementado)
 
-> **Estado:** aprobado por el responsable el 2026-12-17, con las decisiones de la sección 9.7.
-> - **Hecho en local:** reglas nuevas y 51 pruebas de aislamiento (`npm run test:reglas`); código de espacios, invitaciones, pantalla de plataforma (`/plataforma/`) y estados de pago.
-> - **Pendiente:** migración de los datos de `agencia/principal` a `espacios/principal` (paso 6) y despliegue conjunto de reglas y hosting (paso 7).
-> - **Aviso:** hasta el paso 7, la app en local usa la base de datos de producción con las reglas actuales. Ahí el panel mostrará "sin acceso": es lo esperado y no hay que tocar datos.
+> **Estado (2026-12-17):** aprobado por el responsable con las decisiones de la sección 9.7 e implementado y desplegado.
+> - Reglas multiespacio y 54 pruebas de aislamiento (`npm run test:reglas`). Código de espacios, invitaciones, pantalla de plataforma (`/plataforma/`) y estados de pago.
+> - Datos de `agencia/principal` copiados a `espacios/principal` (paso 6). El original se borró después, con confirmación explícita (paso 8).
+> - Modelo anterior retirado en el paso 8: reglas, avisos de importación y funciones de migración.
 
 ### 9.1 Objetivo
 
@@ -205,6 +221,6 @@ La alternativa es crear cuentas con Admin SDK en una Cloud Function. Es más có
 3. **Alta por invitación** en lugar de Admin SDK, para no requerir Blaze al empezar.
 4. **Estados de pago** y su efecto (`pendiente` e `impagado` en solo lectura, `suspendido` sin acceso). El estado se cambia a mano hasta que haya pagos automáticos.
 5. **Baja en dos fases** (decisión del responsable, 2026-12-17): solo la plataforma da de alta y de baja espacios. Primero se **suspende** el espacio (sus miembros pierden el acceso al momento y los datos se conservan). Después se **exporta** su contenido y, con confirmación explícita y recuento previo (AGENTS §2), se **borran** las subcolecciones y el documento. Las reglas solo permiten borrar el documento de un espacio suspendido. El borrado de subcolecciones lo hace el responsable con la herramienta de Firebase y sus credenciales, sin Cloud Functions. El plazo de conservación queda pendiente de revisión legal.
-6. **Migración** de `agencia/principal` y `miembros/` a `espacios/principal`, con confirmación previa.
+6. **Migración** de `agencia/principal` a `espacios/principal`, hecha el 2026-12-17 (paso 6). El documento antiguo de `miembros/` del admin se conserva; no se borra sin confirmación.
 7. **Nombres:** "Espacio" y "Equipo", con roles `dueno` y `miembro`. Se evita "agentes" para no confundirlo con agentes de IA.
 8. **Pantalla de plataforma** limitada a nombre, responsable, fecha de alta y estado de pago.

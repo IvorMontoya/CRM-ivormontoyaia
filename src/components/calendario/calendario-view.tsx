@@ -94,7 +94,7 @@ export function CalendarioView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Calendario</h1>
-          <p className="text-sm text-muted-foreground">Reuniones, entregas y fechas de proyectos de la agencia.</p>
+          <p className="text-sm text-muted-foreground">Reuniones, entregas y fechas de proyectos del espacio.</p>
         </div>
         <Button variant="outline" size="sm" onClick={exportar}>
           <Download className="size-4" /> Exportar .ics

@@ -56,7 +56,7 @@ export const TIPOS_EVENTO: Record<TipoEvento, string> = {
   recordatorio: "Recordatorio",
 };
 
-/** Evento del calendario de la agencia. La fecha va en formato YYYY-MM-DD y la hora en HH:mm. */
+/** Evento del calendario del espacio. La fecha va en formato YYYY-MM-DD y la hora en HH:mm. */
 export interface Evento {
   id: string;
   titulo: string;
@@ -179,9 +179,6 @@ export interface DatosCrm {
   leads: Lead[];
   miembros: Miembro[];
 }
-
-/** Datos de la versión anterior guardados en el navegador: solo lo que se puede importar. */
-export type DatosLocales = Pick<DatosCrm, "clientes" | "proyectos" | "comentarios">;
 
 export type CamposCliente = Pick<Cliente, "nombre" | "empresa" | "email">;
 export type CamposProyecto = Pick<Proyecto, "clienteId" | "nombre" | "descripcion" | "estado"> &

@@ -6,8 +6,6 @@ import { useEffect, type ReactNode } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { useAuth } from "@/components/auth-provider";
 import { CrmProvider, useCrm } from "@/components/crm-provider";
-import { ImportarDatosLocales } from "@/components/importar-datos-locales";
-import { MigrarDatosAntiguos } from "@/components/migrar-datos-antiguos";
 import { SinEspacio } from "@/components/sin-espacio";
 import { VerificarEmail } from "@/components/verificar-email";
 import { Separator } from "@/components/ui/separator";
@@ -33,7 +31,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  // Sin email verificado no se puede entrar en la agencia: las reglas lo exigen.
+  // Sin email verificado no se puede entrar en el espacio: las reglas lo exigen.
   if (!usuario.emailVerified) return <VerificarEmail />;
 
   return (
@@ -117,8 +115,6 @@ function ContenidoPanel({ children }: { children: ReactNode }) {
           El pago de este espacio está pendiente: puedes consultar los datos, pero no modificarlos.
         </p>
       )}
-      <ImportarDatosLocales />
-      <MigrarDatosAntiguos />
       {children}
     </>
   );
