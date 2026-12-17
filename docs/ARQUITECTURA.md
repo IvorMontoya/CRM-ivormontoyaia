@@ -118,3 +118,88 @@ Los módulos aprobados pero no implementados están en `planning/`.
 | 2026-12-08 | Datos compartidos en `agencia/principal`, miembros por email, dos roles y verificación obligatoria | Aprobación del responsable |
 | 2026-12-16 | Leads, Equipo, Mi perfil, recuperación de contraseña y fondo de la landing y del acceso | Aprobación del responsable |
 | 2026-12-16 | Borrado de datos de la fase anterior y de la agencia, conservando el admin | Decisión del responsable: empezar de cero |
+| 2026-12-17 | Aprobada la sección 9: espacios aislados por cliente, plataforma con rol aparte y alta por invitación | Decisión del responsable |
+
+## 9. Espacios aislados por cliente (aprobado, pendiente de implementar)
+
+> **Estado:** aprobado por el responsable el 2026-12-17, con las decisiones de la sección 9.7. **Pendiente de implementación:** reglas y pruebas de aislamiento, código, migración de datos y despliegue, en ese orden.
+
+### 9.1 Objetivo
+
+Una sola aplicación que venderá el CRM a varios clientes. Cada cliente (**espacio**) tiene su propio equipo y sus propios datos. Los espacios no ven nada de otros espacios. El responsable de la plataforma gestiona las altas y el estado de pago, sin ver el contenido de los espacios.
+
+Términos propuestos:
+- **Espacio:** cuenta de un cliente externo. El espacio de la agencia del responsable se llama `principal`.
+- **Equipo:** personas de un espacio. Roles dentro del espacio: `dueno` y `miembro`.
+- **Plataforma:** el responsable del CRM. Tiene un rol aparte, fuera de cualquier espacio.
+
+### 9.2 Modelo de datos propuesto
+
+```
+espacios/{espacioId}                        { nombre, responsableEmail, creadoEn, estadoPago: 'activo'|'pendiente'|'impagado'|'suspendido' }
+espacios/{espacioId}/miembros/{email}       { rol: 'dueno'|'miembro', creadoEn, nombre? }
+espacios/{espacioId}/clientes/{id}          (igual que hoy)
+espacios/{espacioId}/proyectos/{id}         (igual que hoy)
+espacios/{espacioId}/comentarios/{id}       (igual que hoy)
+espacios/{espacioId}/leads/{id}             (igual que hoy)
+espacios/{espacioId}/eventos/{id}           (igual que hoy)
+espacios/{espacioId}/clientes/{id}/enlaces|entregables|notas   (igual que hoy)
+invitaciones/{espacioId}__{email}           { espacioId, email, rol, creadoPor, creadoEn }
+plataforma/{email}                          { rol: 'admin', creadoEn }   (solo el responsable)
+```
+
+- Los datos de cada espacio viven en su propia ruta. Las reglas de cada subcolección comprueban la pertenencia **a ese espacio**. Así no hace falta filtrar por espacio en las consultas, y un fallo en una consulta no mezcla datos.
+- En Firestore, una regla sobre `espacios/{id}` **no da acceso** a sus subcolecciones. Por eso la plataforma puede leer el documento del espacio (nombre, responsable, alta, estado de pago) sin poder leer sus clientes ni sus miembros.
+- `plataforma/{email}` lo crea el responsable a mano en la consola, igual que el primer admin de hoy.
+
+### 9.3 Reglas de acceso propuestas
+
+- **Miembro de un espacio:** sesión iniciada, email verificado y documento `espacios/{id}/miembros/{email}`. Solo puede leer y escribir dentro de ese espacio.
+- **Dueño:** igual que un miembro, más gestionar el equipo de su espacio (invitar y quitar miembros).
+- **Plataforma:** puede crear espacios, cambiar su `estadoPago` y leer el documento `espacios/{id}`. No puede leer ni escribir subcolecciones de ningún espacio.
+- **Estado de pago:**
+  - `activo`: lectura y escritura.
+  - `pendiente` y `impagado`: solo lectura.
+  - `suspendido`: sin acceso.
+
+  Esta escala es una propuesta. Hay que aprobarla.
+- Todo lo que no esté en las reglas queda denegado, como hoy.
+
+### 9.4 Alta de usuarios sin Cloud Functions
+
+Crear cuentas con contraseña desde el panel exige el Admin SDK, es decir, Blaze. Propongo un alta por **invitación**, que funciona en el plan actual:
+
+1. La plataforma crea el espacio y una invitación para el responsable.
+2. La persona se registra con email y contraseña, y verifica su email.
+3. Al entrar, la app comprueba si hay una invitación para su email. Si la hay, crea su documento de miembro. Las reglas lo permiten solo si la invitación existe y coincide con el email y el espacio.
+4. El dueño del espacio invita a su equipo del mismo modo. La plataforma no interviene.
+
+La alternativa es crear cuentas con Admin SDK en una Cloud Function. Es más cómoda, pero requiere Blaze y sería el primer uso de funciones en el proyecto.
+
+### 9.5 Cambios sobre el código actual
+
+- `rutaCrm` pasa a recibir el `espacioId`. El cambio de la ruta base del paso 2 deja este cambio en un único archivo.
+- El contexto de datos (`CrmProvider`) lee el espacio del usuario a partir de su membresía.
+- Nueva pantalla `/plataforma/` (solo para `plataforma/{email}`): listado de espacios con nombre, responsable, fecha de alta y estado de pago. Sin acceso a su contenido.
+- `miembros/` global deja de usarse. Su contenido pasa a `espacios/principal/miembros/`, con rol `admin` → `dueno`. **Esta migración requiere tu confirmación previa**, según AGENTS §2.
+- Los datos de `agencia/principal` se copian a `espacios/principal` antes de borrar nada. El borrado de los originales sigue el procedimiento de AGENTS §2: recuento, lista y confirmación.
+
+### 9.6 Límites y riesgos a tener en cuenta
+
+- **El propietario de la consola de Firebase puede leer todo.** Que la plataforma no vea nada se garantiza con las reglas para la app, pero el acceso por consola sigue existiendo. Para que ni siquiera el responsable pueda leer los datos hace falta cifrado en el navegador con una clave de cada espacio. Esto afecta también al gestor de contraseñas. Hay que decirlo claramente en la política de privacidad.
+- **Pruebas de aislamiento:** antes de abrir la plataforma a otros clientes, hay que probar con el emulador que un miembro de un espacio no lee otro. Requiere instalar Java. Es requisito de aprobación, no opcional.
+- **Cobros:** el estado de pago se cambia a mano en la fase inicial. Un proveedor de pagos que actualice ese estado por webhook necesita Cloud Functions (Blaze). Nunca se guardan datos de tarjeta en el CRM.
+- **Legal (RGPD):** como plataforma tratarás datos personales de terceros. Hacen falta política de privacidad, términos de uso, contrato de encargado del tratamiento y exportación y borrado de los datos de cada espacio. Son documentos, no código, y deben revisarlos profesionales.
+- **Licencia AGPL-3.0:** quien ejecute una versión modificada como servicio debe publicar sus cambios. Protege frente a copias cerradas, pero no impide que alguien monte un servicio con el código público si cumple la licencia.
+- **Cuotas de Firestore:** el plan Spark tiene límites diarios de lecturas y escrituras. Con varios espacios activos, conviene revisarlos antes de abrir la plataforma.
+
+### 9.7 Decisiones aprobadas
+
+1. Subcolecciones por espacio (`espacios/{id}/...`) en lugar de un campo `espacioId` en cada documento. **Recomendación:** subcolecciones, por el aislamiento por ruta.
+2. **Un espacio por usuario** en la primera fase. Varios espacios por persona se estudia después.
+3. **Alta por invitación** en lugar de Admin SDK, para no requerir Blaze al empezar.
+4. **Estados de pago** y su efecto (`pendiente` e `impagado` en solo lectura, `suspendido` sin acceso). El estado se cambia a mano hasta que haya pagos automáticos.
+5. **Sin borrado de espacios** en la primera fase. Solo suspensión. Borrar un espacio exige un procedimiento con recuento y confirmación.
+6. **Migración** de `agencia/principal` y `miembros/` a `espacios/principal`, con confirmación previa.
+7. **Nombres:** "Espacio" y "Equipo", con roles `dueno` y `miembro`. Se evita "agentes" para no confundirlo con agentes de IA.
+8. **Pantalla de plataforma** limitada a nombre, responsable, fecha de alta y estado de pago.
