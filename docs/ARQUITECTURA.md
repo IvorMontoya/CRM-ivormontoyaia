@@ -99,7 +99,8 @@ Los módulos aprobados pero no implementados están en `planning/`.
 
 ## 7. Pendientes
 
-- [ ] Pruebas automáticas de las reglas con el emulador de Firestore (requiere instalar Java).
+- [x] Pruebas automáticas de las reglas con el emulador de Firestore: `npm run test:reglas` (41 pruebas de aislamiento, pagos, invitaciones y permisos, sobre `tests/reglas/firestore.espacios.rules`). Las reglas de producción (`firestore.rules`) aún no tienen pruebas: se cubren al pasar al modelo multiespacio (paso 7). Requiere Java 21.
+- [ ] Las pruebas usan `firebase-tools@14`: la versión 16 exige Java 25 para el emulador. Revisar al actualizar Java.
 - [ ] Revisión fiscal de la facturación con un asesor del país de la agencia.
 - [ ] Cloud Functions para recordatorios y emails automáticos (requiere plan Blaze).
 - [ ] Firebase Storage para adjuntos (cuando se apruebe el módulo que lo necesite).

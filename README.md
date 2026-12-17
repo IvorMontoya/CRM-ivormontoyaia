@@ -66,6 +66,7 @@ No hay registro público.
 | `npm run build` | Genera la versión estática en `out/` |
 | `npm run lint` | Revisión de código con ESLint |
 | `npx tsc --noEmit` | Comprobación de tipos |
+| `npm run test:reglas` | Pruebas de las reglas del modelo multiespacio contra el emulador de Firestore. Requiere Java 21 instalado |
 
 ## Despliegue en Firebase Hosting
 
