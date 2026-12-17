@@ -1,4 +1,4 @@
-import { LayoutDashboard, Target, User, Users, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CalendarDays, LayoutDashboard, Target, User, Users, ShieldCheck, type LucideIcon } from "lucide-react";
 
 export interface Pestana {
   titulo: string;
@@ -13,6 +13,7 @@ export interface Pestana {
 export const PESTANAS: Pestana[] = [
   { titulo: "Inicio", url: "/panel", icono: LayoutDashboard },
   { titulo: "Leads", url: "/panel/leads", icono: Target },
+  { titulo: "Calendario", url: "/panel/calendario", icono: CalendarDays },
   { titulo: "Clientes", url: "/panel/clientes", icono: Users },
   { titulo: "Equipo", url: "/panel/equipo", icono: ShieldCheck, soloAdmin: true },
   { titulo: "Mi perfil", url: "/panel/perfil", icono: User },

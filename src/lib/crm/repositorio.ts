@@ -22,8 +22,10 @@ import type {
   Comentario,
   DatosCrm,
   DatosLocales,
+  CamposEvento,
   Enlace,
   Entregable,
+  Evento,
   EstadoProyecto,
   Ficha,
   Nota,
@@ -377,6 +379,41 @@ export async function cambiarNotaHecha(clienteId: string, notaId: string, hecha:
 
 export async function eliminarNota(clienteId: string, notaId: string): Promise<void> {
   await deleteDoc(referenciaSub(clienteId, "notas", notaId));
+}
+
+// ---------------------------------------------------------------------------
+// Calendario de la agencia
+// ---------------------------------------------------------------------------
+
+export function suscribirEventos(alCambiar: (eventos: Evento[]) => void): Unsubscribe {
+  if (!db) return () => {};
+  return onSnapshot(
+    collection(raiz(), "agencia", "principal", "eventos"),
+    (snap) => alCambiar(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Evento, "id">) }))),
+    (error) => console.error(error),
+  );
+}
+
+export async function crearEvento(campos: CamposEvento, autor: string): Promise<void> {
+  await addDoc(collection(raiz(), "agencia", "principal", "eventos"), {
+    titulo: recortar(campos.titulo, 120),
+    fecha: campos.fecha,
+    tipo: campos.tipo,
+    creadoPor: recortar(autor, LIMITES.email),
+    creadoEn: ahora(),
+    ...(campos.hora ? { hora: campos.hora } : {}),
+    ...(campos.clienteId ? { clienteId: campos.clienteId } : {}),
+    ...(campos.proyectoId ? { proyectoId: campos.proyectoId } : {}),
+    ...(campos.notas ? { notas: recortar(campos.notas, 2000) } : {}),
+    ...(campos.proyectoNombre ? { proyectoNombre: recortar(campos.proyectoNombre, 120) } : {}),
+    ...(campos.contactoNombre ? { contactoNombre: recortar(campos.contactoNombre, 120) } : {}),
+    ...(campos.contactoTelefono ? { contactoTelefono: recortar(campos.contactoTelefono, 40) } : {}),
+    ...(campos.contactoEmail ? { contactoEmail: recortar(campos.contactoEmail, 254) } : {}),
+  });
+}
+
+export async function eliminarEvento(eventoId: string): Promise<void> {
+  await deleteDoc(doc(raiz(), "agencia", "principal", "eventos", eventoId));
 }
 
 export async function crearLead(campos: CamposLead): Promise<void> {

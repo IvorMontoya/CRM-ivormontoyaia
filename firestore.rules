@@ -137,6 +137,24 @@ service cloud.firestore {
         && fecha(datos.creadoEn);
     }
 
+    function eventoValido(datos) {
+      return datos.keys().hasOnly(['titulo', 'fecha', 'hora', 'tipo', 'clienteId', 'proyectoId', 'notas', 'proyectoNombre', 'contactoNombre', 'contactoTelefono', 'contactoEmail', 'creadoPor', 'creadoEn'])
+        && datos.keys().hasAll(['titulo', 'fecha', 'tipo', 'creadoPor', 'creadoEn'])
+        && texto(datos.titulo, 120) && datos.titulo.size() > 0
+        && fechaIso(datos.fecha)
+        && (!('hora' in datos) || (datos.hora is string && datos.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && datos.tipo in ['reunion', 'entrega', 'vencimiento', 'recordatorio']
+        && (!('clienteId' in datos) || texto(datos.clienteId, 128))
+        && (!('proyectoId' in datos) || texto(datos.proyectoId, 128))
+        && (!('notas' in datos) || texto(datos.notas, 2000))
+        && (!('proyectoNombre' in datos) || texto(datos.proyectoNombre, 120))
+        && (!('contactoNombre' in datos) || texto(datos.contactoNombre, 120))
+        && (!('contactoTelefono' in datos) || texto(datos.contactoTelefono, 40))
+        && (!('contactoEmail' in datos) || texto(datos.contactoEmail, 254))
+        && texto(datos.creadoPor, 254)
+        && fecha(datos.creadoEn);
+    }
+
     function miembroValido(datos) {
       return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
         && datos.keys().hasAll(['rol', 'creadoEn'])
@@ -170,6 +188,16 @@ service cloud.firestore {
       allow update: if miembro() && notaValida(request.resource.data)
         && request.resource.data.autor == resource.data.autor;
       allow delete: if miembro() && (resource.data.autor == request.auth.token.email || admin());
+    }
+
+    // Calendario: cualquier miembro ve los eventos; solo su autor (o un admin) los borra.
+    match /agencia/principal/eventos/{id} {
+      allow read: if miembro();
+      allow create: if miembro() && eventoValido(request.resource.data)
+        && request.resource.data.creadoPor == request.auth.token.email;
+      allow update: if miembro() && eventoValido(request.resource.data)
+        && request.resource.data.creadoPor == resource.data.creadoPor;
+      allow delete: if miembro() && (resource.data.creadoPor == request.auth.token.email || admin());
     }
 
     match /agencia/principal/proyectos/{id} {

@@ -47,6 +47,38 @@ export interface Nota {
   creadoEn: string;
 }
 
+export type TipoEvento = "reunion" | "entrega" | "vencimiento" | "recordatorio";
+
+export const TIPOS_EVENTO: Record<TipoEvento, string> = {
+  reunion: "Reunión",
+  entrega: "Entrega",
+  vencimiento: "Vencimiento",
+  recordatorio: "Recordatorio",
+};
+
+/** Evento del calendario de la agencia. La fecha va en formato YYYY-MM-DD y la hora en HH:mm. */
+export interface Evento {
+  id: string;
+  titulo: string;
+  fecha: string;
+  hora?: string;
+  tipo: TipoEvento;
+  clienteId?: string;
+  proyectoId?: string;
+  notas?: string;
+  /** Persona de contacto de la reunión o entrega. */
+  contactoNombre?: string;
+  contactoTelefono?: string;
+  contactoEmail?: string;
+  /** Nombre de proyecto escrito a mano, cuando no coincide con ningún proyecto existente. */
+  proyectoNombre?: string;
+  creadoPor: string;
+  creadoEn: string;
+}
+
+export type CamposEvento = Pick<Evento, "titulo" | "fecha" | "tipo"> &
+  Partial<Pick<Evento, "hora" | "clienteId" | "proyectoId" | "notas" | "contactoNombre" | "contactoTelefono" | "contactoEmail" | "proyectoNombre">>;
+
 export interface Ficha {
   enlaces: Enlace[];
   entregables: Entregable[];
