@@ -117,7 +117,7 @@ Los módulos aprobados pero no implementados están en `planning/`.
 - [x] Retirar la regla de lectura de `usuarios/{uid}` (paso 8, 2026-12-17).
 - [x] Un dueño puede darse de baja aunque sea el último dueño de su espacio. Decisión del responsable: el espacio se queda sin dueño y la plataforma da de alta uno a mano.
 - [x] Ocultar los botones de escritura cuando el espacio no tiene el pago activo (Clientes, ficha de cliente, Leads y Calendario). Se usa `puedeEscribir` del contexto, con la misma regla que `firestore.rules`. Equipo no cambia: sus reglas no exigen pago activo.
-- [ ] Enlace a `/plataforma/` en el menú, solo para la plataforma. Hoy solo se abre escribiendo la ruta.
+- [x] Enlace a `/plataforma/` en el menú, solo para quien está en `plataforma/{email}`. La página tiene un enlace de vuelta al panel.
 - [ ] Revisión legal del plazo de conservación de los espacios suspendidos (sección 9.7).
 - [ ] Revisar la entrega de emails de verificación y recuperación (algunos llegan a spam).
 - [ ] Decidir si el cambio de email de un miembro requiere que el admin lo vuelva a añadir en Equipo (hoy pierde el acceso hasta entonces).

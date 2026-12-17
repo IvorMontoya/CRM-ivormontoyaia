@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Building2, LogOut } from "lucide-react";
 import { Logo } from "@/components/logo";
 import {
   Sidebar,
@@ -22,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { iniciales } from "@/lib/iniciales";
 import { useAuth } from "@/components/auth-provider";
 import { useCrm } from "@/components/crm-provider";
+import * as repo from "@/lib/crm/repositorio";
 import { PESTANAS } from "@/lib/navegacion";
 
 // La exportación estática usa barra final (`/panel/perfil/`); las pestañas no la llevan.
@@ -36,6 +38,26 @@ export function AppSidebar() {
   // Nombre del perfil de Firebase; si la persona aún no lo ha puesto, el que indicó el admin en Equipo.
   const miMiembro = datos.miembros.find((m) => m.email === usuario?.email?.toLowerCase());
   const nombreMostrado = usuario?.displayName || miMiembro?.nombre || null;
+
+  // Solo quien está en el registro de la plataforma ve el enlace a /plataforma/.
+  const email = usuario?.email?.toLowerCase() ?? null;
+  const verificado = usuario?.emailVerified ?? false;
+  const [esPlataforma, setEsPlataforma] = useState(false);
+  useEffect(() => {
+    if (!email || !verificado) return;
+    let cancelado = false;
+    repo.esPlataforma(email).then(
+      (ok) => {
+        if (!cancelado) setEsPlataforma(ok);
+      },
+      () => {
+        if (!cancelado) setEsPlataforma(false);
+      },
+    );
+    return () => {
+      cancelado = true;
+    };
+  }, [email, verificado]);
 
   return (
     <Sidebar collapsible="icon">
@@ -71,6 +93,28 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        {esPlataforma && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Plataforma</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={rutaSinBarra(pathname) === "/plataforma"}
+                    onClick={() => setOpenMobile(false)}
+                    tooltip="Espacios"
+                    render={<Link href="/plataforma/" />}
+                    className="border border-sidebar-border transition-colors hover:border-foreground/50 hover:bg-foreground/10 data-active:border-foreground/50 data-active:bg-foreground/10"
+                  >
+                    <Building2 />
+                    <span className="group-data-[collapsible=icon]:hidden">Espacios</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
 
       <SidebarFooter>

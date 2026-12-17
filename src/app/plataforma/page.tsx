@@ -76,7 +76,10 @@ export default function PaginaPlataforma() {
   }
 
   return (
-    <div className="p-6">
+    <div className="space-y-6 p-6">
+      <Link href="/panel/" className="text-sm underline underline-offset-4">
+        ← Volver a mi espacio
+      </Link>
       <PlataformaView email={email} />
     </div>
   );
