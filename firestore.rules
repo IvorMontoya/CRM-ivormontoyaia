@@ -1,21 +1,22 @@
 rules_version = '2';
 
-// Modelo (ver docs/ARQUITECTURA.md):
-//   agencia/principal/clientes/{id}     { nombre, empresa, email, creadoEn, resumen? }
-//   agencia/principal/clientes/{id}/enlaces/{id}      { nombre, url, creadoEn }
-//   agencia/principal/clientes/{id}/entregables/{id}  { texto, hecho, proyectoId?, creadoEn }
-//   agencia/principal/clientes/{id}/notas/{id}        { tipo, texto, autor, hecha?, proyectoId?, creadoEn }
-//   agencia/principal/proyectos/{id}    { clienteId, nombre, descripcion, estado, creadoEn, presupuesto?, fechaInicio?, fechaFin? }
-//   agencia/principal/comentarios/{id}  { proyectoId, texto, autor, creadoEn }
-//   agencia/principal/leads/{id}        { nombreContacto, empresa, email, telefono, origen, valorEstimado, responsable, etapa, notas, clienteId?, creadoEn, actualizadoEn }
-//   miembros/{email}                    { rol: 'admin' | 'miembro', creadoEn, nombre? }
-//   usuarios/{uid}/...                  datos de la versión anterior: solo lectura para su propietario
+// Reglas de producción. Transición (paso 6-7): conviven el modelo anterior (agencia/principal) y el
+// multiespacio aprobado (ver docs/ARQUITECTURA.md, sección 9). El modelo anterior se retira en el paso 8.
 //
-// Reglas de acceso:
-//   - Hace falta email verificado y estar en `miembros/{email}`.
-//   - Solo los admins gestionan `miembros`.
-//   - Las notas solo las puede borrar su autor o un admin.
-//   - Por defecto se deniega todo lo que no esté listado aquí.
+// Modelo:
+//   espacios/{espacioId}                         { nombre, responsableEmail, creadoEn, estadoPago }
+//   espacios/{espacioId}/miembros/{email}        { rol: 'dueno' | 'miembro', creadoEn, nombre? }
+//   espacios/{espacioId}/clientes/{id}           (igual que la agencia actual)
+//   espacios/{espacioId}/clientes/{id}/enlaces|entregables|notas/{id}
+//   espacios/{espacioId}/proyectos|comentarios|leads|eventos/{id}
+//   invitaciones/{espacioId}__{email}            { espacioId, email, rol, creadoPor, creadoEn }
+//   plataforma/{email}                           { rol: 'admin', creadoEn }   (solo se crea en la consola)
+//
+// Reglas clave:
+//   - Un espacio solo lo ven sus miembros. La plataforma ve el documento del espacio, nunca sus subcolecciones.
+//   - estadoPago: 'activo' (lee y escribe), 'pendiente' e 'impagado' (solo lee), 'suspendido' (no entra).
+//   - Los miembros se unen por invitación. La plataforma invita a dueños; un dueño invita a miembros.
+//   - Todo lo que no esté listado queda denegado.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -28,14 +29,32 @@ service cloud.firestore {
       return autenticado() && request.auth.token.email_verified == true;
     }
 
-    function miembro() {
+    function esPlataforma() {
       return emailVerificado()
-        && exists(/databases/$(database)/documents/miembros/$(request.auth.token.email));
+        && exists(/databases/$(database)/documents/plataforma/$(request.auth.token.email));
     }
 
-    function admin() {
-      return miembro()
-        && get(/databases/$(database)/documents/miembros/$(request.auth.token.email)).data.rol == 'admin';
+    function miembroDe(espacioId) {
+      return emailVerificado()
+        && exists(/databases/$(database)/documents/espacios/$(espacioId)/miembros/$(request.auth.token.email));
+    }
+
+    function duenoDe(espacioId) {
+      return miembroDe(espacioId)
+        && get(/databases/$(database)/documents/espacios/$(espacioId)/miembros/$(request.auth.token.email)).data.rol == 'dueno';
+    }
+
+    function estadoPago(espacioId) {
+      return get(/databases/$(database)/documents/espacios/$(espacioId)).data.estadoPago;
+    }
+
+    // Leer: miembro con pago activo, pendiente o impagado. Escribir: solo con pago activo.
+    function puedeLeer(espacioId) {
+      return miembroDe(espacioId) && estadoPago(espacioId) in ['activo', 'pendiente', 'impagado'];
+    }
+
+    function puedeEscribir(espacioId) {
+      return miembroDe(espacioId) && estadoPago(espacioId) == 'activo';
     }
 
     function texto(valor, maximo) {
@@ -54,6 +73,53 @@ service cloud.firestore {
       return texto(valor, 500) && valor.matches('^https?://.+');
     }
 
+    function espacioValido(datos) {
+      return datos.keys().hasOnly(['nombre', 'responsableEmail', 'creadoEn', 'estadoPago'])
+        && datos.keys().hasAll(['nombre', 'responsableEmail', 'creadoEn', 'estadoPago'])
+        && texto(datos.nombre, 120) && datos.nombre.size() > 0
+        && texto(datos.responsableEmail, 254)
+        && fecha(datos.creadoEn)
+        && datos.estadoPago in ['activo', 'pendiente', 'impagado', 'suspendido'];
+    }
+
+    // ---- Transición: modelo anterior (agencia única). Se retira en el paso 8. ----
+    function miembro() {
+      return emailVerificado()
+        && exists(/databases/$(database)/documents/miembros/$(request.auth.token.email));
+    }
+
+    function admin() {
+      return miembro()
+        && get(/databases/$(database)/documents/miembros/$(request.auth.token.email)).data.rol == 'admin';
+    }
+
+    function miembroLegadoValido(datos) {
+      return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
+        && datos.keys().hasAll(['rol', 'creadoEn'])
+        && datos.rol in ['admin', 'miembro']
+        && fecha(datos.creadoEn)
+        && (!('nombre' in datos) || texto(datos.nombre, 120));
+    }
+
+    // ---- Modelo multiespacio ----
+    function miembroEspacioValido(datos) {
+      return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
+        && datos.keys().hasAll(['rol', 'creadoEn'])
+        && datos.rol in ['dueno', 'miembro']
+        && fecha(datos.creadoEn)
+        && (!('nombre' in datos) || texto(datos.nombre, 120));
+    }
+
+    function invitacionValida(datos) {
+      return datos.keys().hasOnly(['espacioId', 'email', 'rol', 'creadoPor', 'creadoEn'])
+        && datos.keys().hasAll(['espacioId', 'email', 'rol', 'creadoPor', 'creadoEn'])
+        && texto(datos.espacioId, 128)
+        && texto(datos.email, 254) && datos.email == datos.email.lower()
+        && datos.rol in ['dueno', 'miembro']
+        && texto(datos.creadoPor, 254)
+        && fecha(datos.creadoEn);
+    }
+
     function clienteValido(datos) {
       return datos.keys().hasOnly(['nombre', 'empresa', 'email', 'creadoEn', 'resumen'])
         && datos.keys().hasAll(['nombre', 'empresa', 'email', 'creadoEn'])
@@ -65,7 +131,6 @@ service cloud.firestore {
     }
 
     function proyectoValido(datos) {
-      // Presupuesto y fechas son opcionales: los proyectos antiguos no los tienen.
       return datos.keys().hasOnly(['clienteId', 'nombre', 'descripcion', 'estado', 'creadoEn', 'presupuesto', 'fechaInicio', 'fechaFin'])
         && datos.keys().hasAll(['clienteId', 'nombre', 'descripcion', 'estado', 'creadoEn'])
         && texto(datos.clienteId, 128)
@@ -87,7 +152,6 @@ service cloud.firestore {
         && datos.keys().hasAll(['proyectoId', 'texto', 'autor', 'creadoEn'])
         && texto(datos.proyectoId, 128)
         && texto(datos.texto, 5000) && datos.texto.size() > 0
-        // El autor debe ser el email de quien escribe: no se puede firmar como otro.
         && datos.autor == request.auth.token.email
         && fecha(datos.creadoEn);
     }
@@ -155,21 +219,129 @@ service cloud.firestore {
         && fecha(datos.creadoEn);
     }
 
-    function miembroValido(datos) {
-      return datos.keys().hasOnly(['rol', 'creadoEn', 'nombre'])
-        && datos.keys().hasAll(['rol', 'creadoEn'])
-        && datos.rol in ['admin', 'miembro']
-        && fecha(datos.creadoEn)
-        && (!('nombre' in datos) || texto(datos.nombre, 120));
+    // Espacios: la plataforma los da de alta y cambia su estado de pago. Sus miembros solo los leen.
+    match /espacios/{espacioId} {
+      allow read: if esPlataforma() || miembroDe(espacioId);
+      allow create: if esPlataforma() && espacioValido(request.resource.data);
+      allow update: if esPlataforma() && espacioValido(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estadoPago']);
+      // Baja en dos fases: primero se suspende; solo un espacio suspendido se puede borrar.
+      // Las subcolecciones se borran antes con el procedimiento de AGENTS §2 (recuento y confirmación).
+      allow delete: if esPlataforma() && resource.data.estadoPago == 'suspendido';
     }
 
-    // Datos compartidos de la agencia
+    // Equipo de cada espacio. Alta solo por invitación aceptada; el dueño gestiona bajas y roles.
+    match /espacios/{espacioId}/miembros/{email} {
+      allow read: if miembroDe(espacioId);
+      allow create: if emailVerificado()
+        && email == request.auth.token.email
+        && estadoPago(espacioId) == 'activo'
+        && miembroEspacioValido(request.resource.data)
+        && exists(/databases/$(database)/documents/invitaciones/$(espacioId + '__' + email))
+        && get(/databases/$(database)/documents/invitaciones/$(espacioId + '__' + email)).data.rol == request.resource.data.rol;
+      allow update: if duenoDe(espacioId) && email != request.auth.token.email
+        && miembroEspacioValido(request.resource.data);
+      allow delete: if (duenoDe(espacioId) && email != request.auth.token.email)
+        || email == request.auth.token.email;
+    }
+
+    // Invitaciones. La plataforma invita a dueños; un dueño invita solo a miembros de su espacio.
+    match /invitaciones/{id} {
+      allow read: if emailVerificado()
+        && (resource.data.email == request.auth.token.email
+            || duenoDe(resource.data.espacioId)
+            || esPlataforma());
+      allow create: if invitacionValida(request.resource.data)
+        && id == request.resource.data.espacioId + '__' + request.resource.data.email
+        && request.resource.data.creadoPor == request.auth.token.email
+        && ((esPlataforma() && exists(/databases/$(database)/documents/espacios/$(request.resource.data.espacioId)))
+            || (duenoDe(request.resource.data.espacioId) && request.resource.data.rol == 'miembro'));
+      allow update: if false;
+      allow delete: if (emailVerificado() && resource.data.email == request.auth.token.email)
+        || duenoDe(resource.data.espacioId)
+        || esPlataforma();
+    }
+
+    // Espacio de cada persona (una sola). Se crea al aceptar una invitación, en el mismo lote que el miembro.
+    match /espacioDeUsuario/{email} {
+      allow read: if emailVerificado() && email == request.auth.token.email;
+      allow create: if emailVerificado() && email == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['espacioId', 'creadoEn'])
+        && request.resource.data.keys().hasAll(['espacioId', 'creadoEn'])
+        && texto(request.resource.data.espacioId, 128)
+        && fecha(request.resource.data.creadoEn)
+        && exists(/databases/$(database)/documents/invitaciones/$(request.resource.data.espacioId + '__' + email));
+      allow delete: if (emailVerificado() && email == request.auth.token.email) || esPlataforma();
+    }
+
+    // Registro de la plataforma: cada persona puede comprobar si es de la plataforma. No se escribe desde la app.
+    match /plataforma/{email} {
+      allow read: if emailVerificado() && email == request.auth.token.email;
+    }
+
+    // Datos del espacio: solo miembros, y escribir solo con pago activo.
+    match /espacios/{espacioId}/clientes/{clienteId} {
+      allow read: if puedeLeer(espacioId);
+      allow create, update: if puedeEscribir(espacioId) && clienteValido(request.resource.data);
+      allow delete: if puedeEscribir(espacioId);
+    }
+
+    match /espacios/{espacioId}/clientes/{clienteId}/enlaces/{id} {
+      allow read: if puedeLeer(espacioId);
+      allow create, update: if puedeEscribir(espacioId) && enlaceValido(request.resource.data);
+      allow delete: if puedeEscribir(espacioId);
+    }
+
+    match /espacios/{espacioId}/clientes/{clienteId}/entregables/{id} {
+      allow read: if puedeLeer(espacioId);
+      allow create, update: if puedeEscribir(espacioId) && entregableValido(request.resource.data);
+      allow delete: if puedeEscribir(espacioId);
+    }
+
+    match /espacios/{espacioId}/clientes/{clienteId}/notas/{id} {
+      allow read: if puedeLeer(espacioId);
+      allow create: if puedeEscribir(espacioId) && notaValida(request.resource.data)
+        && request.resource.data.autor == request.auth.token.email;
+      allow update: if puedeEscribir(espacioId) && notaValida(request.resource.data)
+        && request.resource.data.autor == resource.data.autor;
+      allow delete: if puedeEscribir(espacioId)
+        && (resource.data.autor == request.auth.token.email || duenoDe(espacioId));
+    }
+
+    match /espacios/{espacioId}/eventos/{id} {
+      allow read: if puedeLeer(espacioId);
+      allow create: if puedeEscribir(espacioId) && eventoValido(request.resource.data)
+        && request.resource.data.creadoPor == request.auth.token.email;
+      allow update: if puedeEscribir(espacioId) && eventoValido(request.resource.data)
+        && request.resource.data.creadoPor == resource.data.creadoPor;
+      allow delete: if puedeEscribir(espacioId)
+        && (resource.data.creadoPor == request.auth.token.email || duenoDe(espacioId));
+    }
+
+    match /espacios/{espacioId}/proyectos/{id} {
+      allow read: if puedeLeer(espacioId);
+      allow create, update: if puedeEscribir(espacioId) && proyectoValido(request.resource.data);
+      allow delete: if puedeEscribir(espacioId);
+    }
+
+    match /espacios/{espacioId}/comentarios/{id} {
+      allow read: if puedeLeer(espacioId);
+      allow create, update: if puedeEscribir(espacioId) && comentarioValido(request.resource.data);
+      allow delete: if puedeEscribir(espacioId);
+    }
+
+    match /espacios/{espacioId}/leads/{id} {
+      allow read: if puedeLeer(espacioId);
+      allow create, update: if puedeEscribir(espacioId) && leadValido(request.resource.data);
+      allow delete: if puedeEscribir(espacioId);
+    }
+
+    // ---- Transición: agencia única (modelo anterior). Se retira en el paso 8. ----
     match /agencia/principal/clientes/{clienteId} {
       allow read, delete: if miembro();
       allow create, update: if miembro() && clienteValido(request.resource.data);
     }
 
-    // Ficha de entrega de cada cliente
     match /agencia/principal/clientes/{clienteId}/enlaces/{id} {
       allow read, delete: if miembro();
       allow create, update: if miembro() && enlaceValido(request.resource.data);
@@ -182,7 +354,6 @@ service cloud.firestore {
 
     match /agencia/principal/clientes/{clienteId}/notas/{id} {
       allow read: if miembro();
-      // Crear: el autor debe ser quien escribe. Actualizar (p. ej. marcar hecha): el autor no cambia.
       allow create: if miembro() && notaValida(request.resource.data)
         && request.resource.data.autor == request.auth.token.email;
       allow update: if miembro() && notaValida(request.resource.data)
@@ -190,7 +361,6 @@ service cloud.firestore {
       allow delete: if miembro() && (resource.data.autor == request.auth.token.email || admin());
     }
 
-    // Calendario: cualquier miembro ve los eventos; solo su autor (o un admin) los borra.
     match /agencia/principal/eventos/{id} {
       allow read: if miembro();
       allow create: if miembro() && eventoValido(request.resource.data)
@@ -215,10 +385,10 @@ service cloud.firestore {
       allow create, update: if miembro() && leadValido(request.resource.data);
     }
 
-    // Miembros del equipo: solo los admins los gestionan; cualquier miembro puede verlos.
+    // Miembros del modelo anterior: solo los admins los gestionan.
     match /miembros/{email} {
       allow read: if miembro();
-      allow create, update: if admin() && miembroValido(request.resource.data);
+      allow create, update: if admin() && miembroLegadoValido(request.resource.data);
       allow delete: if admin();
     }
 
@@ -226,5 +396,7 @@ service cloud.firestore {
     match /usuarios/{uid}/{documento=**} {
       allow read: if autenticado() && request.auth.uid == uid;
     }
+
+    // Todo lo no listado queda denegado.
   }
 }

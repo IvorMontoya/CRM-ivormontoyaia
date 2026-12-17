@@ -10,7 +10,8 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 const carpeta = path.dirname(fileURLToPath(import.meta.url));
-const reglas = readFileSync(path.join(carpeta, 'firestore.espacios.rules'), 'utf8');
+// Las pruebas leen las reglas de producción (firestore.rules), que incluyen la transición.
+const reglas = readFileSync(path.join(carpeta, '..', '..', 'firestore.rules'), 'utf8');
 
 const PLATAFORMA = 'plataforma@ejemplo.test';
 const DUENO_A = 'dueno-a@ejemplo.test';
@@ -19,6 +20,7 @@ const DUENO_B = 'dueno-b@ejemplo.test';
 const MIEMBRO_C = 'miembro-c@ejemplo.test';
 const MIEMBRO_D = 'miembro-d@ejemplo.test';
 const NUEVO = 'nuevo@ejemplo.test';
+const LEGACY_ADMIN = 'legacy-admin@ejemplo.test';
 const EXTERNO = 'externo@ejemplo.test';
 
 const AHORA = '2026-12-17T10:00:00.000Z';
@@ -70,6 +72,10 @@ async function sembrar() {
       }
       await setDoc(doc(db, 'espacios', id, 'clientes', 'c1'), clienteNuevo(`Cliente ${id}`));
     }
+
+    // Modelo anterior (transición): una agencia con un admin.
+    await setDoc(doc(db, 'miembros', LEGACY_ADMIN), { rol: 'admin', creadoEn: AHORA });
+    await setDoc(doc(db, 'agencia', 'principal', 'clientes', 'legacy1'), clienteNuevo('Cliente legado'));
 
     await setDoc(doc(db, 'espacios', 'A', 'eventos', 'e1'), {
       titulo: 'Reunión del equipo A',
@@ -145,6 +151,20 @@ describe('aislamiento entre espacios', () => {
 
   it('un miembro crea datos en su espacio', async () => {
     await assertSucceeds(setDoc(doc(como(MIEMBRO_A), 'espacios/A/clientes/nuevo'), clienteNuevo()));
+  });
+});
+
+describe('transición: agencia del modelo anterior', () => {
+  it('el admin del modelo anterior lee la agencia', async () => {
+    await assertSucceeds(getDoc(doc(como(LEGACY_ADMIN), 'agencia/principal/clientes/legacy1')));
+  });
+
+  it('una persona ajena no lee la agencia del modelo anterior', async () => {
+    await assertFails(getDoc(doc(como(EXTERNO), 'agencia/principal/clientes/legacy1')));
+  });
+
+  it('el admin del modelo anterior gestiona su lista de miembros', async () => {
+    await assertSucceeds(getDocs(collection(como(LEGACY_ADMIN), 'miembros')));
   });
 });
 
