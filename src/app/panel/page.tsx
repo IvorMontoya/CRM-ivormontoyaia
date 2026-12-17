@@ -37,20 +37,22 @@ export default function InicioPage() {
         ))}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Empieza por tus clientes</CardTitle>
-          <CardDescription>
-            Crea un cliente, añade sus proyectos y deja comentarios en cada uno. Los datos se guardan
-            en este navegador.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button nativeButton={false} render={<Link href="/panel/clientes" />}>
-            Ir a Clientes <ArrowRight className="size-4" />
-          </Button>
-        </CardContent>
-      </Card>
+      {datos.clientes.length === 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Empieza por tus clientes</CardTitle>
+            <CardDescription>
+              Crea un cliente, añade sus proyectos y deja comentarios en cada uno. Los datos son compartidos con tu
+              equipo.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button nativeButton={false} render={<Link href="/panel/clientes" />}>
+              Ir a Clientes <ArrowRight className="size-4" />
+            </Button>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
